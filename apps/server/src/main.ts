@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { and, eq, exists, isNull, lte, or } from 'drizzle-orm';
+import type { Server as HttpServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { openDb, products, watches } from '@gier/db';
 import { createApp } from './app';
@@ -14,6 +15,7 @@ import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/di
 import { snapshotIfDue } from './services/backup';
 import { applyOwnersFile } from './services/owners';
 import { seedStores } from './services/stores';
+import { exitOnSignals, waitUntil } from './lib/shutdown';
 
 const env = loadEnv();
 const secrets = ensureLocalSecrets(env);
@@ -45,7 +47,7 @@ if (env.DATABASE_FILE !== ':memory:') {
 
 const app = createApp(ctx);
 const base = env.GIER_BASE_PATH;
-serve(
+const server = serve(
   {
     // Works behind proxies that keep the base path and ones that strip it: requests without the
     // prefix get it added.
@@ -64,6 +66,8 @@ serve(
   },
 );
 
+const timers: ReturnType<typeof setTimeout>[] = [];
+let isIdle = () => true;
 if (env.SCHEDULER === 'on') {
   let busy = false;
   const tick = async () => {
@@ -131,6 +135,27 @@ if (env.SCHEDULER === 'on') {
       busy = false;
     }
   };
-  setInterval(() => void tick(), 60_000);
-  setTimeout(() => void tick(), 5_000);
+  timers.push(
+    setInterval(() => void tick(), 60_000),
+    setTimeout(() => void tick(), 5_000),
+  );
+  isIdle = () => !busy;
 }
+
+// Stop within Docker's default 10 s grace period: no new ticks, let a running tick finish (a restart
+// picks up whatever it did not get to), stop accepting requests, then close the database.
+exitOnSignals(async () => {
+  for (const t of timers) clearTimeout(t);
+  const idle = await waitUntil(isIdle, 5_000);
+  if (!idle) console.warn('A scheduler run was still busy; it continues after the restart');
+  const http = server as HttpServer; // serve() without createServer options gives a node:http server
+  await new Promise<void>((resolve) => {
+    http.close(() => resolve());
+    http.closeIdleConnections();
+    setTimeout(() => {
+      http.closeAllConnections();
+      resolve();
+    }, 1_500).unref();
+  });
+  if (idle) sqlite.close();
+});
