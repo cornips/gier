@@ -21,3 +21,4 @@
   request and gives each person their own products, target prices, alerts, notifications, push devices, Telegram
   chats and store logins. Prices and history are shared; adding a product someone already follows offers to follow
   it. `owners.json` hands the products of a single-user installation over to accounts.
+- Daily consistent database copies in `<data>/backups` (`BACKUP_KEEP_DAYS`, default 7), safe for file backups.

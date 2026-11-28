@@ -21,6 +21,8 @@ const schema = z.object({
   /** Directory with the built web app; served under the base path. */
   WEB_DIST: z.string().default('../web/dist'),
   SCHEDULER: z.enum(['on', 'off']).default('on'),
+  /** Daily consistent copies of the database in <data folder>/backups; how many days to keep. 0 = off. */
+  BACKUP_KEEP_DAYS: z.coerce.number().int().min(0).default(7),
 
   /**
    * Who is signed in (ADR-017). "none": one user, no accounts; whoever exposes Gier guards it.

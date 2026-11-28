@@ -83,7 +83,9 @@ docker compose up -d    # pulls ghcr.io/cornips/gier and starts it with its own 
 Gier then listens on `http://localhost:8787`. Serving it below a path behind a reverse proxy? Set `GIER_BASE_PATH`
 (for example `/gier`); the same image works either way. Gier has no login of its own, so put an authenticating
 reverse proxy in front if you expose it. Data lives in the `gier-data` volume as a single SQLite file plus
-`secrets.json`; back it up like any other file.
+`secrets.json`. Gier writes a consistent copy of the database to `backups/` in that folder every day (kept 7 days,
+`BACKUP_KEEP_DAYS`), so a plain file backup of the data folder is safe to restore from. Prefer a normal folder? Mount
+`./data:/data` instead of the volume; see `compose.yaml`.
 
 ## More than one person
 

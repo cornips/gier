@@ -11,13 +11,14 @@ import { generateAdvice } from './services/advice';
 import { runDueChecks } from './services/checker';
 import { sendDigestIfDue } from './services/digest';
 import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/discovery';
+import { snapshotIfDue } from './services/backup';
 import { applyOwnersFile } from './services/owners';
 import { seedStores } from './services/stores';
 
 const env = loadEnv();
 const secrets = ensureLocalSecrets(env);
 if (secrets.created) console.log(`Generated secrets in ${secrets.file}`);
-const { db } = openDb(env.DATABASE_FILE);
+const { db, sqlite } = openDb(env.DATABASE_FILE);
 const ctx: Ctx = {
   env,
   db,
@@ -69,6 +70,15 @@ if (env.SCHEDULER === 'on') {
     if (busy) return;
     busy = true;
     try {
+      if (env.DATABASE_FILE !== ':memory:') {
+        const copy = await snapshotIfDue(
+          sqlite,
+          join(dirname(env.DATABASE_FILE), 'backups'),
+          new Date(),
+          env.BACKUP_KEEP_DAYS,
+        ).catch((e: unknown) => console.warn('Database backup failed', e));
+        if (copy) console.log(`Database copied to ${copy}`);
+      }
       const outcomes = await runDueChecks(ctx);
       if (outcomes.length)
         console.log(

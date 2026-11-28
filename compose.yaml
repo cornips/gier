@@ -19,6 +19,7 @@ services:
       GIER_BASE_PATH: ${GIER_BASE_PATH:-}
       GIER_LANGUAGE: ${GIER_LANGUAGE:-en}
       GIER_SECRET: ${GIER_SECRET:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
       GIER_AUTH: ${GIER_AUTH:-none}
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
@@ -47,7 +48,9 @@ services:
     ports:
       - '8787:8787'
     volumes:
-      # Database and generated secrets (secrets.json). Back this volume up.
+      # Database, generated secrets (secrets.json) and daily database copies (backups/). Back this up.
+      # To keep it in a folder next to this file instead (easier to back up), use `- ./data:/data`
+      # and give that folder to the container user first: `chown -R 1000:1000 ./data`.
       - gier-data:/data
     depends_on:
       - searxng
