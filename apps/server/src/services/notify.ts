@@ -1,9 +1,10 @@
 import * as webpush from 'web-push';
 import { eq } from 'drizzle-orm';
-import { notifications, pushSubscriptions, type Notification } from '@gier/db';
+import { notifications, pushSubscriptions, type Notification, type User } from '@gier/db';
 import type { Ctx } from '../context';
 import { language, translator } from '../i18n';
-import { relayClient, telegramMode } from './relay';
+import { relayClient, relaySubject, telegramMode } from './relay';
+import { multiUser, userById, watcherIds } from './users';
 
 export interface NewNotification {
   productId?: number | null;
@@ -32,11 +33,23 @@ export function inQuietHours(now: Date): boolean {
 const link = (ctx: Ctx, productId?: number | null) =>
   `${ctx.env.GIER_PUBLIC_URL}${ctx.env.GIER_BASE_PATH}/${productId ? `p/${productId}` : 'notifications'}`;
 
-async function sendWebPush(ctx: Ctx, n: NewNotification): Promise<boolean> {
+/**
+ * With accounts (ADR-017) the channels in the configuration file belong to one person; without
+ * accounts they are the only user's.
+ */
+const ownsInstallationChannels = (ctx: Ctx, user: User) =>
+  !multiUser(ctx) ||
+  (ctx.env.GIER_CHANNELS_OWNER !== undefined && user.email === ctx.env.GIER_CHANNELS_OWNER);
+
+async function sendWebPush(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = ctx.env;
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return false;
   webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-  const subs = ctx.db.select().from(pushSubscriptions).all();
+  const subs = ctx.db
+    .select()
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.userId, user.id))
+    .all();
   const payload = JSON.stringify({
     title: n.title,
     body: n.body,
@@ -61,8 +74,11 @@ async function sendWebPush(ctx: Ctx, n: NewNotification): Promise<boolean> {
   return sent;
 }
 
-/** Shared bot (ADR-016): the relay sends to every chat linked to this installation. */
-async function sendViaRelay(ctx: Ctx, n: NewNotification): Promise<boolean> {
+/**
+ * Shared bot (ADR-016). With accounts only the chats this user linked get it (ADR-017); without
+ * accounts, every chat linked to this installation.
+ */
+async function sendViaRelay(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
   const client = relayClient(ctx);
   if (!client) return false;
   try {
@@ -71,7 +87,8 @@ async function sendViaRelay(ctx: Ctx, n: NewNotification): Promise<boolean> {
       title: n.title.slice(0, 120),
       body: n.body.slice(0, 600),
       path: n.productId ? `/p/${n.productId}` : '/notifications',
-      lang: language(ctx),
+      lang: language(ctx, user.id),
+      ...(multiUser(ctx) ? { subject: relaySubject(ctx, user.email) } : {}),
     });
     return r.sent > 0;
   } catch (e) {
@@ -80,10 +97,10 @@ async function sendViaRelay(ctx: Ctx, n: NewNotification): Promise<boolean> {
   }
 }
 
-async function sendTelegram(ctx: Ctx, n: NewNotification): Promise<boolean> {
+async function sendTelegram(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
   const mode = telegramMode(ctx);
-  if (mode === 'relay') return sendViaRelay(ctx, n);
-  if (mode === 'off') return false;
+  if (mode === 'relay') return sendViaRelay(ctx, user, n);
+  if (mode === 'off' || !ownsInstallationChannels(ctx, user)) return false;
   const { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = ctx.env;
   const res = await ctx
     .http(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -95,7 +112,7 @@ async function sendTelegram(ctx: Ctx, n: NewNotification): Promise<boolean> {
         parse_mode: 'MarkdownV2',
         reply_markup: {
           inline_keyboard: [
-            [{ text: translator(ctx).t('notify.open'), url: link(ctx, n.productId) }],
+            [{ text: translator(ctx, user.id).t('notify.open'), url: link(ctx, n.productId) }],
           ],
         },
       }),
@@ -106,8 +123,8 @@ async function sendTelegram(ctx: Ctx, n: NewNotification): Promise<boolean> {
 
 const escapeMd = (s: string) => s.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, '\\$&');
 
-async function sendNtfy(ctx: Ctx, n: NewNotification): Promise<boolean> {
-  if (!ctx.env.NTFY_URL) return false;
+async function sendNtfy(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
+  if (!ctx.env.NTFY_URL || !ownsInstallationChannels(ctx, user)) return false;
   const res = await ctx
     .http(ctx.env.NTFY_URL, {
       method: 'POST',
@@ -124,8 +141,8 @@ async function sendNtfy(ctx: Ctx, n: NewNotification): Promise<boolean> {
   return Boolean(res?.ok);
 }
 
-async function sendHomeAssistant(ctx: Ctx, n: NewNotification): Promise<boolean> {
-  if (!ctx.env.HOME_ASSISTANT_WEBHOOK_URL) return false;
+async function sendHomeAssistant(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
+  if (!ctx.env.HOME_ASSISTANT_WEBHOOK_URL || !ownsInstallationChannels(ctx, user)) return false;
   const res = await ctx
     .http(ctx.env.HOME_ASSISTANT_WEBHOOK_URL, {
       method: 'POST',
@@ -142,15 +159,17 @@ async function sendHomeAssistant(ctx: Ctx, n: NewNotification): Promise<boolean>
   return Boolean(res?.ok);
 }
 
-/** Stores the notification in the inbox and delivers it to every configured channel. */
-export async function notify(ctx: Ctx, n: NewNotification): Promise<Notification> {
+/** Stores the notification in the user's inbox and delivers it to their channels. */
+export async function notify(ctx: Ctx, userId: number, n: NewNotification): Promise<Notification> {
+  const user = userById(ctx, userId);
+  if (!user) throw new Error(`notify: unknown user ${userId}`);
   const deliveredVia: string[] = [];
   if (n.urgent || !inQuietHours(ctx.now())) {
     const [push, tg, ntfy, ha] = await Promise.all([
-      sendWebPush(ctx, n),
-      sendTelegram(ctx, n),
-      sendNtfy(ctx, n),
-      sendHomeAssistant(ctx, n),
+      sendWebPush(ctx, user, n),
+      sendTelegram(ctx, user, n),
+      sendNtfy(ctx, user, n),
+      sendHomeAssistant(ctx, user, n),
     ]);
     if (push) deliveredVia.push('push');
     if (tg) deliveredVia.push('telegram');
@@ -160,6 +179,7 @@ export async function notify(ctx: Ctx, n: NewNotification): Promise<Notification
   const [row] = ctx.db
     .insert(notifications)
     .values({
+      userId,
       productId: n.productId ?? null,
       kind: n.kind,
       title: n.title,
@@ -170,6 +190,29 @@ export async function notify(ctx: Ctx, n: NewNotification): Promise<Notification
     .returning()
     .all();
   return row!;
+}
+
+type Translator = ReturnType<typeof translator>;
+
+/**
+ * Notifies everyone who follows a product, each in their own language. `only` narrows it down, e.g.
+ * to the user whose store login a price was read with.
+ */
+export async function notifyWatchers(
+  ctx: Ctx,
+  productId: number,
+  build: (tr: Translator, userId: number) => NewNotification | null,
+  only?: number[],
+): Promise<number> {
+  let sent = 0;
+  for (const userId of watcherIds(ctx, productId)) {
+    if (only && !only.includes(userId)) continue;
+    const n = build(translator(ctx, userId), userId);
+    if (!n) continue;
+    await notify(ctx, userId, { productId, ...n });
+    sent += 1;
+  }
+  return sent;
 }
 
 export function generateVapidKeys() {

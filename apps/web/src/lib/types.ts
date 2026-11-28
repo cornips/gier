@@ -127,6 +127,21 @@ export interface FingerprintProposal {
   aiUnavailable?: string;
   /** Picture to confirm "is this the product?", with the page it came from. */
   reference?: { imageUrl: string; source: string } | null;
+  /** Products Gier already follows for someone that match (ADR-017); follow with the token. */
+  existing?: ExistingProduct[];
+}
+
+export interface ExistingProduct {
+  id: number;
+  name: string;
+  imageUrl: string | null;
+  following: boolean;
+  token: string;
+}
+
+export interface Me {
+  email: string | null;
+  accounts: boolean;
 }
 
 export interface DiscoveryCandidate {
@@ -204,7 +219,11 @@ export interface NotificationRow {
 
 export interface Costs {
   month: string;
+  /** With accounts the budget is shared; other people's products are one row without names. */
+  accounts?: boolean;
   aiEur: number;
+  /** What your own requests cost this month. */
+  mineEur?: number;
   braveUsd: number;
   perProduct: {
     productId: number | null;

@@ -18,19 +18,24 @@ export interface PriceEvent {
 
 const COOLDOWN_MS = 12 * 3600_000;
 
-/** Evaluates a product's alert rules after a price change and sends notifications (F11). */
-export async function evaluateAlerts(ctx: Ctx, e: PriceEvent): Promise<number> {
+/**
+ * Evaluates one user's alert rules for a product after a price change and notifies them (F11). The
+ * event is from that user's view: it includes prices read with their own store logins (ADR-017).
+ */
+export async function evaluateAlerts(ctx: Ctx, userId: number, e: PriceEvent): Promise<number> {
   const product = ctx.db.select().from(products).where(eq(products.id, e.productId)).get();
   if (!product) return 0;
   const rules = ctx.db
     .select()
     .from(alerts)
-    .where(and(eq(alerts.productId, e.productId), eq(alerts.active, true)))
+    .where(
+      and(eq(alerts.productId, e.productId), eq(alerts.userId, userId), eq(alerts.active, true)),
+    )
     .all();
   const now = ctx.now();
   let sent = 0;
   const lowest = e.newLowest;
-  const { t, money: fmt } = translator(ctx);
+  const { t, money: fmt } = translator(ctx, userId);
 
   for (const rule of rules) {
     if (
@@ -148,7 +153,7 @@ export async function evaluateAlerts(ctx: Ctx, e: PriceEvent): Promise<number> {
     }
 
     if (message) {
-      await notify(ctx, {
+      await notify(ctx, userId, {
         productId: product.id,
         kind: message.kind,
         title: message.title,
@@ -162,13 +167,19 @@ export async function evaluateAlerts(ctx: Ctx, e: PriceEvent): Promise<number> {
   return sent;
 }
 
-/** Default alerts for a new product (wizard step 3 can change them). */
-export function createDefaultAlerts(ctx: Ctx, productId: number, targetPriceCents: number | null) {
+/** Default alerts for a product someone starts following (wizard step 3 can change them). */
+export function createDefaultAlerts(
+  ctx: Ctx,
+  userId: number,
+  productId: number,
+  targetPriceCents: number | null,
+) {
   const values: (typeof alerts.$inferInsert)[] = [
-    { productId, kind: 'all_time_low' },
-    { productId, kind: 'new_store' },
-    { productId, kind: 'fake_discount' },
+    { userId, productId, kind: 'all_time_low' },
+    { userId, productId, kind: 'new_store' },
+    { userId, productId, kind: 'fake_discount' },
   ];
-  if (targetPriceCents) values.push({ productId, kind: 'below', thresholdCents: targetPriceCents });
+  if (targetPriceCents)
+    values.push({ userId, productId, kind: 'below', thresholdCents: targetPriceCents });
   ctx.db.insert(alerts).values(values).run();
 }

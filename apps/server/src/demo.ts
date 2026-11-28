@@ -5,12 +5,21 @@
  *   pnpm --filter @gier/server demo   (uses DATABASE_FILE, default ./data/gier.db)
  */
 import { openDb } from '@gier/db';
-import { alerts, listings, notifications, pricePoints, products, stores } from '@gier/db/schema';
+import {
+  alerts,
+  listings,
+  notifications,
+  pricePoints,
+  products,
+  stores,
+  watches,
+} from '@gier/db/schema';
 import { fingerprintFromTitle } from '@gier/core';
 import { eq } from 'drizzle-orm';
 import { loadEnv } from './env';
 import { Fetcher } from './lib/fetcher';
 import { seedStores } from './services/stores';
+import { defaultUser } from './services/users';
 
 const DAY = 86_400_000;
 const env = loadEnv();
@@ -112,6 +121,15 @@ const plans: Plan[] = [
   },
 ];
 
+// Demo data belongs to the single user; with accounts, hand it over with owners.json (ADR-017).
+const userId = defaultUser({
+  env,
+  db,
+  fetcher: new Fetcher({ userAgent: env.USER_AGENT }),
+  http: fetch,
+  now: () => new Date(),
+}).id;
+
 for (const plan of plans) {
   const fp = fingerprintFromTitle(plan.name, plan.brand);
   const [product] = db
@@ -121,23 +139,31 @@ for (const plan of plans) {
       brand: plan.brand,
       fingerprint: fp,
       compareUnit: plan.compareUnit ?? fp.compareUnit,
-      targetPriceCents: plan.target ?? null,
       aiBudgetTier: 'frugal',
       createdAt: new Date(now - plan.days * DAY),
     })
     .returning()
     .all();
+  db.insert(watches)
+    .values({
+      userId,
+      productId: product!.id,
+      targetPriceCents: plan.target ?? null,
+      createdAt: new Date(now - plan.days * DAY),
+    })
+    .run();
   db.insert(alerts)
     .values([
       {
+        userId,
         productId: product!.id,
         kind: 'below',
         thresholdCents: plan.target ?? null,
         active: Boolean(plan.target),
       },
-      { productId: product!.id, kind: 'all_time_low' },
-      { productId: product!.id, kind: 'fake_discount' },
-      { productId: product!.id, kind: 'new_store' },
+      { userId, productId: product!.id, kind: 'all_time_low' },
+      { userId, productId: product!.id, kind: 'fake_discount' },
+      { userId, productId: product!.id, kind: 'new_store' },
     ])
     .run();
 
@@ -192,6 +218,7 @@ const first = db.select().from(products).get();
 db.insert(notifications)
   .values([
     {
+      userId,
       productId: first!.id,
       kind: 'deal',
       title: 'Top deal · Sony WH-1000XM6',
@@ -200,6 +227,7 @@ db.insert(notifications)
       createdAt: new Date(now - 2 * 3600_000),
     },
     {
+      userId,
       productId: first!.id,
       kind: 'fake',
       title: 'Fake discount spotted · MediaMarkt',
@@ -209,6 +237,7 @@ db.insert(notifications)
       readAt: new Date(now - 20 * 3600_000),
     },
     {
+      userId,
       productId: null,
       kind: 'store',
       title: 'New store learned',

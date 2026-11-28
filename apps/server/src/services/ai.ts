@@ -11,7 +11,8 @@ import {
 import { aiCalls, products } from '@gier/db';
 import type { Ctx } from '../context';
 import { eurPerUsd } from './fx';
-import { language, languageName } from '../i18n';
+import { languageName, type Language } from '../i18n';
+import { currentUserId } from './users';
 
 export type AiPurpose = 'fingerprint' | 'match' | 'extract' | 'advice';
 
@@ -134,6 +135,7 @@ export async function callClaude(
   const [row] = ctx.db
     .insert(aiCalls)
     .values({
+      userId: currentUserId(),
       productId: o.productId,
       purpose: o.purpose,
       model: env.ANTHROPIC_MODEL,
@@ -325,11 +327,11 @@ const adviceSystem = (lang: string) =>
 Say whether buying now or waiting is wise and why, based only on the given price history and checks.
 Do not state future prices as fact. Mention fake discounts if the checks contain them. No list, no greeting.`;
 
-export async function writeAdvice(ctx: Ctx, productId: number, summary: string) {
+export async function writeAdvice(ctx: Ctx, productId: number, summary: string, lang: Language) {
   return callClaude(ctx, {
     productId,
     purpose: 'advice',
-    system: adviceSystem(languageName(language(ctx))),
+    system: adviceSystem(languageName(lang)),
     prompt: summary,
     maxTokens: 220,
   });

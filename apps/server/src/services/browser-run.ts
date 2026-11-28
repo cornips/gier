@@ -1,7 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { stores } from '@gier/db';
 import type { Ctx } from '../context';
-import { encrypt } from '../lib/crypto';
+import { saveSession } from './store-sessions';
 
 /**
  * Cloudflare Browser Run (formerly Browser Rendering), used for JavaScript-only shop pages and for the
@@ -108,6 +106,8 @@ const HANDOFF_MS = 5 * 60_000;
 type Page = import('playwright-core').Page;
 interface Session {
   handoff: LoginHandoff;
+  /** Whose login this is; only they can see, type into or finish it. */
+  userId: number;
   page: Page;
   /** Stores the remote browser's cookies as the store's session. */
   save: () => Promise<void>;
@@ -116,12 +116,21 @@ interface Session {
 
 const sessions = new Map<string, Session>();
 
-export const getHandoff = (id: string) => sessions.get(id)?.handoff ?? null;
+const mine = (id: string, userId: number) => {
+  const s = sessions.get(id);
+  return s && s.userId === userId ? s : null;
+};
+
+export const getHandoff = (id: string, userId: number) => mine(id, userId)?.handoff ?? null;
 
 /** Closes the remote browser of a handoff; it then stops counting against Browser Run limits. */
-export async function cancelHandoff(id: string) {
-  const s = sessions.get(id);
+export async function cancelHandoff(id: string, userId: number) {
+  const s = mine(id, userId);
   if (!s) return false;
+  return closeHandoff(s);
+}
+
+async function closeHandoff(s: Session) {
   if (s.handoff.status === 'waiting') s.handoff.status = 'cancelled';
   await s.close();
   return true;
@@ -133,9 +142,10 @@ export async function cancelHandoff(id: string) {
  */
 export async function typeIntoHandoff(
   id: string,
+  userId: number,
   input: { text?: string; key?: 'Enter' | 'Tab' | 'Backspace' },
 ) {
-  const s = sessions.get(id);
+  const s = mine(id, userId);
   if (!s || s.handoff.status !== 'waiting') return false;
   if (input.text) await s.page.keyboard.insertText(input.text);
   if (input.key) await s.page.keyboard.press(input.key);
@@ -147,8 +157,8 @@ export async function typeIntoHandoff(
  * session and close the browser. Gier's own login window asks for this, not Browser Run's handoff
  * panel, which would cover the shop's page inside Live View.
  */
-export async function completeHandoff(id: string) {
-  const s = sessions.get(id);
+export async function completeHandoff(id: string, userId: number) {
+  const s = mine(id, userId);
   if (!s || s.handoff.status !== 'waiting') return s?.handoff ?? null;
   try {
     await s.save();
@@ -170,12 +180,14 @@ export async function completeHandoff(id: string) {
  */
 export async function startLoginHandoff(
   ctx: Ctx,
+  userId: number,
   storeId: number,
   loginUrl: string,
 ): Promise<LoginHandoff> {
   if (!browserRunAvailable(ctx)) throw new Error('Browser Run is not configured');
-  for (const [id, s] of sessions)
-    if (s.handoff.storeId === storeId || s.handoff.status !== 'waiting') await cancelHandoff(id);
+  for (const s of sessions.values())
+    if ((s.userId === userId && s.handoff.storeId === storeId) || s.handoff.status !== 'waiting')
+      await closeHandoff(s);
 
   const { chromium } = await import('playwright-core');
   const handoff: LoginHandoff = {
@@ -214,17 +226,9 @@ export async function startLoginHandoff(
     const context = browser.contexts()[0] ?? (await browser.newContext());
     const page = await context.newPage();
     const save = async () => {
-      const cookies = (await context.cookies()) as StoredCookie[];
-      ctx.db
-        .update(stores)
-        .set({
-          sessionEncrypted: encrypt(JSON.stringify(cookies), ctx.env.GIER_SECRET),
-          sessionUpdatedAt: ctx.now(),
-        })
-        .where(eq(stores.id, storeId))
-        .run();
+      saveSession(ctx, userId, storeId, (await context.cookies()) as StoredCookie[]);
     };
-    sessions.set(handoff.id, { handoff, page, save, close });
+    sessions.set(handoff.id, { handoff, userId, page, save, close });
     await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
     const cdp = await context.newCDPSession(page);
     // Cloudflare-specific CDP commands are not in Playwright's protocol typings.

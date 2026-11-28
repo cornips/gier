@@ -9,7 +9,7 @@ import { checkListing } from '../src/services/checker';
 import { runDiscovery } from '../src/services/discovery';
 import { seedStores } from '../src/services/stores';
 import { productDetail } from '../src/services/products';
-import { makeCtx, productPage } from './helpers';
+import { followAs, makeCtx, me, productPage } from './helpers';
 
 const rexona: Fingerprint = {
   title: 'Rexona Men Invisible Black + White deodorant spray 150 ml',
@@ -61,7 +61,11 @@ describe('discovery → follow → check → alert', () => {
       .values({ name: rexona.title, brand: 'Rexona', category: 'verzorging', fingerprint: rexona })
       .returning()
       .all();
-    ctx.db.insert(alerts).values({ productId: product!.id, kind: 'all_time_low' }).run();
+    followAs(ctx, product!.id);
+    ctx.db
+      .insert(alerts)
+      .values({ userId: me(ctx), productId: product!.id, kind: 'all_time_low' })
+      .run();
 
     const candidates = await runDiscovery(ctx, 0, {
       productId: product!.id,
@@ -69,6 +73,7 @@ describe('discovery → follow → check → alert', () => {
       fingerprint: rexona,
       follow: true,
       useAi: false,
+      userId: me(ctx),
     });
     const byDomain = Object.fromEntries(candidates.map((c) => [c.domain, c]));
     expect(byDomain['kruidvat.nl']).toMatchObject({
@@ -111,8 +116,8 @@ describe('discovery → follow → check → alert', () => {
     ]);
 
     // Notifications follow the language the web app reports.
-    setLanguage(ctx, 'nl');
-    expect(translator(ctx).t('alert.low.title', { product: 'X' })).toBe('Topdeal · X');
+    setLanguage(ctx, me(ctx), 'nl');
+    expect(translator(ctx, me(ctx)).t('alert.low.title', { product: 'X' })).toBe('Topdeal · X');
 
     // Unchanged price → no new point within a day.
     expect((await checkListing(ctx, kv)).status).toBe('unchanged');
@@ -120,7 +125,7 @@ describe('discovery → follow → check → alert', () => {
       ctx.db.select().from(pricePoints).where(eq(pricePoints.listingId, kv.id)).all(),
     ).toHaveLength(2);
 
-    const detail = productDetail(ctx, product!.id)!;
+    const detail = productDetail(ctx, product!.id, me(ctx))!;
     expect(detail.lowestCents).toBe(299);
     expect(detail.lowestStore).toBe('Kruidvat');
     expect(detail.listings[0]!.storeName).toBe('Kruidvat');
@@ -182,6 +187,7 @@ describe('discovery → follow → check → alert', () => {
       .values({ name: 'Rexona deo', fingerprint: fingerprintFromTitle('Rexona deo', 'Rexona') })
       .returning()
       .all();
+    followAs(ctx, product!.id);
     const added = ctx.db
       .insert(listings)
       .values([
@@ -197,7 +203,7 @@ describe('discovery → follow → check → alert', () => {
     for (const l of added) await checkListing(ctx, l);
 
     const promotionAt = (domain: string) =>
-      productDetail(ctx, product!.id)!.listings.find((l) => l.url.includes(domain))!;
+      productDetail(ctx, product!.id, me(ctx))!.listings.find((l) => l.url.includes(domain))!;
     // bol: the page also shows other sellers' and campaign deals, so a scanned deal never counts.
     expect(promotionAt('bol.com')).toMatchObject({ promotion: null, unitPriceCents: 600 });
     const kv = promotionAt('kruidvat.nl');
@@ -214,7 +220,7 @@ describe('discovery → follow → check → alert', () => {
     const key = promotionKey(kv.promotion!);
     expect((await patch({ dismissPromotion: key })).status).toBe(200);
     expect(promotionAt('kruidvat.nl')).toMatchObject({ promotion: null, unitPriceCents: 600 });
-    expect(productDetail(ctx, product!.id)!.lowestCents).toBe(600);
+    expect(productDetail(ctx, product!.id, me(ctx))!.lowestCents).toBe(600);
     await patch({ restorePromotion: key });
     expect(promotionAt('kruidvat.nl').unitPriceCents).toBe(400);
     expect((await patch({ dismissPromotion: 'nonsense' })).status).toBe(400);

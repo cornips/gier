@@ -4,6 +4,7 @@ import { loadEnv } from '../src/env';
 import { Fetcher } from '../src/lib/fetcher';
 import { clearRdapCache } from '../src/services/rdap';
 import { seedStores } from '../src/services/stores';
+import { defaultUser, follow } from '../src/services/users';
 
 /** A fake web: map of URL → HTML (or a function for changing prices). */
 export type FakeWeb = Record<string, string | (() => string)>;
@@ -96,4 +97,12 @@ export function makeCtx(
   };
   seedStores(ctx);
   return ctx;
+}
+
+/** The single user of an installation without accounts. */
+export const me = (ctx: Ctx) => defaultUser(ctx).id;
+
+/** Lets a user (default: the single user) follow a product, as adding it in the app does. */
+export function followAs(ctx: Ctx, productId: number, userId = me(ctx)) {
+  return follow(ctx, userId, productId).watch;
 }

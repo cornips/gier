@@ -45,7 +45,7 @@ All money is stored in euro cents. Price history is a step series: a price holds
 
 ## Security
 
-- Single user and no login of its own: put an authenticating reverse proxy in front if you expose Gier.
+- No login of its own: put an authenticating reverse proxy in front if you expose Gier. Without accounts there is one user; with `GIER_AUTH` every request must name a person, and with Cloudflare Access Gier verifies the token Access signs (ADR-017). Everything a person owns (watches, alerts, notifications, push devices, store logins, searches) is filtered by user on the server; prices read with someone's store login are only shown to them.
 - Shop sessions from the login handoff are encrypted with AES-256-GCM (`GIER_SECRET`); passwords never pass through Gier.
 - Outbound requests identify themselves with `USER_AGENT`. Gier reads pages on behalf of its user, like a browser, and does not follow robots.txt; per-domain intervals keep the load low.
 

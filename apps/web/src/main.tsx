@@ -7,6 +7,7 @@ import './index.css';
 import './lib/install';
 import i18n from './i18n';
 import { api, BASE, isAuthError, signInAgain } from './lib/api';
+import { refreshPush } from './lib/push';
 import { App } from './App';
 import { ThemeProvider } from './lib/theme';
 import { TooltipProvider } from './components/ui/tooltip';
@@ -18,6 +19,8 @@ registerSW({ immediate: true });
 const reportLanguage = (lng: string) => void api.setLanguage(lng).catch(() => {});
 reportLanguage(i18n.language);
 i18n.on('languageChanged', reportLanguage);
+// With accounts a device belongs to whoever is signed in on it (ADR-017).
+void refreshPush();
 
 /**
  * When the login proxy ended the session, go through its login page once by ourselves. A second time

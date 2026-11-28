@@ -64,6 +64,7 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [langChoice, setLangChoice] = useState<LanguageChoice>(languageChoice);
   const health = useQuery({ queryKey: ['health'], queryFn: api.health });
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity });
   const [push, setPush] = useState<'on' | 'off' | 'unsupported'>('off');
   useEffect(() => {
     if (!pushSupported()) setPush('unsupported');
@@ -242,6 +243,9 @@ export default function SettingsPage() {
             {t('settings.about')} · v{health.data?.version ?? '0.1.0'}
           </h2>
           <p className="text-sm text-muted-foreground">{t('app.tagline')}</p>
+          {me.data?.accounts && me.data.email && (
+            <p className="text-sm">{t('settings.signedInAs', { email: me.data.email })}</p>
+          )}
           <p className="text-xs text-muted-foreground">
             {t('settings.notice')} ·{' '}
             <a

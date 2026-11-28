@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { formatEuro } from '@gier/core';
-import { settings } from '@gier/db';
+import { users } from '@gier/db';
 import type { Ctx } from './context';
 
 /**
@@ -10,7 +10,6 @@ import type { Ctx } from './context';
  */
 export const LANGUAGES = ['en', 'nl'] as const;
 export type Language = (typeof LANGUAGES)[number];
-const SETTING_KEY = 'ui.language';
 
 const LOCALE: Record<Language, string> = { en: 'en-IE', nl: 'nl-NL' };
 const LANGUAGE_NAME: Record<Language, string> = { en: 'English', nl: 'Dutch' };
@@ -89,24 +88,22 @@ const MESSAGES: Record<Language, Messages> = {
 
 export const isLanguage = (v: unknown): v is Language => LANGUAGES.includes(v as Language);
 
-export function language(ctx: Ctx): Language {
-  const row = ctx.db.select().from(settings).where(eq(settings.key, SETTING_KEY)).get();
-  return isLanguage(row?.value) ? row.value : ctx.env.GIER_LANGUAGE;
+/** The language a user sees in the app; notifications follow it. Null user = installation default. */
+export function language(ctx: Ctx, userId: number | null): Language {
+  if (userId == null) return ctx.env.GIER_LANGUAGE;
+  const row = ctx.db.select({ l: users.language }).from(users).where(eq(users.id, userId)).get();
+  return isLanguage(row?.l) ? row.l : ctx.env.GIER_LANGUAGE;
 }
 
-export function setLanguage(ctx: Ctx, lang: Language) {
-  ctx.db
-    .insert(settings)
-    .values({ key: SETTING_KEY, value: lang })
-    .onConflictDoUpdate({ target: settings.key, set: { value: lang } })
-    .run();
+export function setLanguage(ctx: Ctx, userId: number, lang: Language) {
+  ctx.db.update(users).set({ language: lang }).where(eq(users.id, userId)).run();
 }
 
 export const languageName = (lang: Language) => LANGUAGE_NAME[lang];
 
 /** Translator bound to the current language; money in the matching locale. */
-export function translator(ctx: Ctx) {
-  const lang = language(ctx);
+export function translator(ctx: Ctx, userId: number | null) {
+  const lang = language(ctx, userId);
   const t = (key: string, vars: Vars = {}) =>
     (MESSAGES[lang][key] ?? MESSAGES.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) =>
       String(vars[k] ?? `{${k}}`),

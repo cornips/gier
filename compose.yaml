@@ -3,7 +3,8 @@
 #   cp .env.example .env     # optional: add the keys you use
 #   docker compose up -d     # pulls ghcr.io/cornips/gier; `docker compose up -d --build` builds locally
 #
-# Gier listens on port 8787. Put it behind your own reverse proxy if you expose it: it has no login.
+# Gier listens on port 8787. It has no login of its own: put it behind your own authenticating
+# reverse proxy if you expose it. With GIER_AUTH (ADR-017) each signed-in person gets their own products.
 
 services:
   gier:
@@ -18,6 +19,11 @@ services:
       GIER_BASE_PATH: ${GIER_BASE_PATH:-}
       GIER_LANGUAGE: ${GIER_LANGUAGE:-en}
       GIER_SECRET: ${GIER_SECRET:-}
+      GIER_AUTH: ${GIER_AUTH:-none}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      GIER_AUTH_HEADER: ${GIER_AUTH_HEADER:-}
+      GIER_CHANNELS_OWNER: ${GIER_CHANNELS_OWNER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       AI_MONTHLY_CAP_EUR: ${AI_MONTHLY_CAP_EUR:-2}

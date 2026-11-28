@@ -206,7 +206,12 @@
       "http": "fout {{code}}",
       "failed": "kon niet laden",
       "bad_json": "zoeken in winkel mislukt"
-    }
+    },
+    "existingTitle": "Gier volgt dit al",
+    "existingHint": "Iemand anders volgt dit product ook. Volg het met de prijsgeschiedenis erbij; je streefprijs, meldingen en alerts blijven van jou.",
+    "existingFollow": "Volg deze",
+    "existingOpen": "Je volgt dit al",
+    "existingFollowed": "Je volgt nu {{name}}"
   },
   "stores": {
     "title": "Winkelregister",
@@ -306,7 +311,9 @@
     "month": "Deze maand",
     "mode": "Koopadvies",
     "none": "Deze maand nog geen AI-kosten.",
-    "general": "Algemeen (herkennen)"
+    "general": "Algemeen (herkennen)",
+    "generalShared": "Algemeen en producten van anderen",
+    "mine": "Jouw verzoeken: {{amount}}"
   },
   "settings": {
     "title": "Instellingen",
@@ -354,7 +361,8 @@
       "unlink": "Ontkoppel",
       "unlinked": "Telegram ontkoppeld",
       "failed": "De Telegram-dienst is nu niet bereikbaar."
-    }
+    },
+    "signedInAs": "Ingelogd als {{email}}"
   },
   "welcome": {
     "title": "Gier speurt verder als jij stopt.",

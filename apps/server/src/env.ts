@@ -21,6 +21,26 @@ const schema = z.object({
   /** Directory with the built web app; served under the base path. */
   WEB_DIST: z.string().default('../web/dist'),
   SCHEDULER: z.enum(['on', 'off']).default('on'),
+
+  /**
+   * Who is signed in (ADR-017). "none": one user, no accounts; whoever exposes Gier guards it.
+   * "cloudflare-access": every API request must carry a valid Cloudflare Access token; each email
+   * address gets its own products and notifications. "header": trust GIER_AUTH_HEADER from your own
+   * authenticating reverse proxy; only safe when Gier cannot be reached around that proxy.
+   */
+  GIER_AUTH: z.enum(['none', 'cloudflare-access', 'header']).default('none'),
+  /** Cloudflare Access team domain, e.g. yourteam.cloudflareaccess.com. */
+  CF_ACCESS_TEAM_DOMAIN: optional,
+  /** Application Audience (AUD) tag of the Access application in front of Gier. */
+  CF_ACCESS_AUD: optional,
+  /** Header with the signed-in email address for GIER_AUTH=header. */
+  GIER_AUTH_HEADER: z.string().default('remote-email'),
+  /**
+   * With accounts, the channels configured in this file (TELEGRAM_CHAT_ID, NTFY_URL,
+   * HOME_ASSISTANT_WEBHOOK_URL) are one person's: only notifications for this email address go there.
+   * Unset = those channels stay quiet. Without accounts they get everything, as before.
+   */
+  GIER_CHANNELS_OWNER: optional,
   /** Gier reads pages as its user's agent, not as a crawler, so it does not call itself a bot. */
   USER_AGENT: z.string().default(`Gier/${APP_VERSION} (+https://github.com/cornips/gier)`),
 
@@ -79,6 +99,17 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     );
   }
   const env = parsed.data;
+  if (env.GIER_AUTH === 'cloudflare-access' && (!env.CF_ACCESS_TEAM_DOMAIN || !env.CF_ACCESS_AUD))
+    throw new Error(
+      'Invalid configuration: GIER_AUTH=cloudflare-access needs CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD',
+    );
+  if (env.CF_ACCESS_TEAM_DOMAIN)
+    env.CF_ACCESS_TEAM_DOMAIN = env.CF_ACCESS_TEAM_DOMAIN.replace(/^https?:\/\//, '').replace(
+      /\/+$/,
+      '',
+    );
+  env.GIER_AUTH_HEADER = env.GIER_AUTH_HEADER.toLowerCase();
+  env.GIER_CHANNELS_OWNER = env.GIER_CHANNELS_OWNER?.toLowerCase();
   env.GIER_BASE_PATH = '/' + env.GIER_BASE_PATH.replace(/^\/+|\/+$/g, '');
   if (env.GIER_BASE_PATH === '/') env.GIER_BASE_PATH = '';
   return env;

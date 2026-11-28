@@ -17,3 +17,7 @@
 - Demo data script for trying Gier without real shops.
 - Shared Telegram bot through gier-relay (ADR-016): a Cloudflare Worker that keeps the bot token, signed
   requests from installations, linking per user with a one-time `/start` code, and `/feedback` for alpha testers.
+- Accounts behind an identity-aware proxy (ADR-017): `GIER_AUTH=cloudflare-access` verifies the Access token on every
+  request and gives each person their own products, target prices, alerts, notifications, push devices, Telegram
+  chats and store logins. Prices and history are shared; adding a product someone already follows offers to follow
+  it. `owners.json` hands the products of a single-user installation over to accounts.

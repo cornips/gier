@@ -8,6 +8,20 @@ const createdAt = () =>
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`);
 
+/**
+ * A person who uses this installation. In single-user mode there is one, with subject "default";
+ * behind an identity-aware proxy (ADR-017) the subject is the signed-in email address, lowercased.
+ */
+export const users = sqliteTable('users', {
+  id: id(),
+  subject: text('subject').notNull().unique(),
+  email: text('email'),
+  /** Language the user sees in the app; notifications follow it. Null = installation default. */
+  language: text('language', { enum: ['en', 'nl'] }),
+  digestSentAt: integer('digest_sent_at', { mode: 'timestamp_ms' }),
+  createdAt: createdAt(),
+});
+
 export const products = sqliteTable('products', {
   id: id(),
   name: text('name').notNull(),
@@ -25,12 +39,34 @@ export const products = sqliteTable('products', {
   adviceMode: text('advice_mode', { enum: ['auto', 'on_request', 'off'] })
     .notNull()
     .default('auto'),
-  targetPriceCents: integer('target_price_cents'),
-  notes: text('notes'),
   lastDiscoveryAt: integer('last_discovery_at', { mode: 'timestamp_ms' }),
-  archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
 });
+
+/**
+ * Who follows which product (ADR-017). Products, listings and prices are shared; what you want from a
+ * product (target price, notes, whether it is archived for you) is yours.
+ */
+export const watches = sqliteTable(
+  'watches',
+  {
+    id: id(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    targetPriceCents: integer('target_price_cents'),
+    notes: text('notes'),
+    archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('watches_user_product_idx').on(t.userId, t.productId),
+    index('watches_product_idx').on(t.productId),
+  ],
+);
 
 export type TrustLevel = 'trusted' | 'doubt' | 'blocked';
 export type ExtractionMethod = 'api' | 'jsonld' | 'selector' | 'browser' | 'ai';
@@ -52,9 +88,6 @@ export const stores = sqliteTable(
     rules: text('rules', { mode: 'json' }).$type<StoreRules>(),
     searchUrl: text('search_url'),
     requiresLogin: integer('requires_login', { mode: 'boolean' }).notNull().default(false),
-    /** AES-GCM encrypted browser session (cookies) from the login handoff, never a password. */
-    sessionEncrypted: text('session_encrypted'),
-    sessionUpdatedAt: integer('session_updated_at', { mode: 'timestamp_ms' }),
     domainAgeDays: integer('domain_age_days'),
     failCount: integer('fail_count').notNull().default(0),
     lastSuccessAt: integer('last_success_at', { mode: 'timestamp_ms' }),
@@ -62,6 +95,27 @@ export const stores = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('stores_domain_idx').on(t.domain)],
+);
+
+/**
+ * A user's own login at a store (ADR-014, ADR-017): AES-GCM encrypted cookies from the login handoff,
+ * never a password. Prices read with it are only shown to that user.
+ */
+export const storeSessions = sqliteTable(
+  'store_sessions',
+  {
+    id: id(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    storeId: integer('store_id')
+      .notNull()
+      .references(() => stores.id, { onDelete: 'cascade' }),
+    sessionEncrypted: text('session_encrypted').notNull(),
+    failStreak: integer('fail_streak').notNull().default(0),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('store_sessions_user_store_idx').on(t.userId, t.storeId)],
 );
 
 export const listings = sqliteTable(
@@ -115,12 +169,17 @@ export const pricePoints = sqliteTable(
     /** Multi-buy promotions shown with this price (1+1 gratis, 2e halve prijs, …). */
     promotions: text('promotions', { mode: 'json' }).$type<Promotion[]>(),
     isHeartbeat: integer('is_heartbeat', { mode: 'boolean' }).notNull().default(false),
+    /** Read with this user's store login: only they see it. Null = public price, seen by everyone. */
+    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
   },
-  (t) => [index('price_points_listing_idx').on(t.listingId, t.observedAt)],
+  (t) => [index('price_points_listing_idx').on(t.listingId, t.userId, t.observedAt)],
 );
 
 export const alerts = sqliteTable('alerts', {
   id: id(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
   productId: integer('product_id')
     .notNull()
     .references(() => products.id, { onDelete: 'cascade' }),
@@ -143,19 +202,26 @@ export const alerts = sqliteTable('alerts', {
   createdAt: createdAt(),
 });
 
-export const notifications = sqliteTable('notifications', {
-  id: id(),
-  productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
-  kind: text('kind', {
-    enum: ['deal', 'fake', 'store', 'warning', 'advice', 'digest', 'login'],
-  }).notNull(),
-  title: text('title').notNull(),
-  body: text('body').notNull(),
-  data: text('data', { mode: 'json' }).$type<Record<string, unknown>>(),
-  deliveredVia: text('delivered_via', { mode: 'json' }).$type<string[]>(),
-  readAt: integer('read_at', { mode: 'timestamp_ms' }),
-  createdAt: createdAt(),
-});
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: id(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
+    kind: text('kind', {
+      enum: ['deal', 'fake', 'store', 'warning', 'advice', 'digest', 'login'],
+    }).notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    data: text('data', { mode: 'json' }).$type<Record<string, unknown>>(),
+    deliveredVia: text('delivered_via', { mode: 'json' }).$type<string[]>(),
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+);
 
 export const exclusionRules = sqliteTable(
   'exclusion_rules',
@@ -215,6 +281,8 @@ export interface DiscoveryStats {
 
 export const discoveryRuns = sqliteTable('discovery_runs', {
   id: id(),
+  /** Who started the search; null for Gier's own weekly re-discovery. */
+  userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
   productId: integer('product_id').references(() => products.id, { onDelete: 'cascade' }),
   query: text('query').notNull(),
   status: text('status', { enum: ['running', 'done', 'failed'] })
@@ -235,6 +303,8 @@ export const aiCalls = sqliteTable(
   {
     id: id(),
     productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
+    /** Whose request led to the call; null for Gier's own background work. */
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     purpose: text('purpose', { enum: ['fingerprint', 'match', 'extract', 'advice'] }).notNull(),
     model: text('model').notNull(),
     inputTokens: integer('input_tokens').notNull(),
@@ -267,6 +337,9 @@ export const searchUsage = sqliteTable('search_usage', {
 
 export const pushSubscriptions = sqliteTable('push_subscriptions', {
   id: id(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
   endpoint: text('endpoint').notNull().unique(),
   p256dh: text('p256dh').notNull(),
   auth: text('auth').notNull(),
@@ -279,6 +352,9 @@ export const settings = sqliteTable('settings', {
   value: text('value', { mode: 'json' }).$type<unknown>(),
 });
 
+export type User = typeof users.$inferSelect;
+export type Watch = typeof watches.$inferSelect;
+export type StoreSession = typeof storeSessions.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Store = typeof stores.$inferSelect;
 export type Listing = typeof listings.$inferSelect;

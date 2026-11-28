@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import {
   bestPromotion,
   DAY,
@@ -23,12 +23,15 @@ import {
   pricePoints,
   products,
   stores,
+  watches,
   type Listing,
   type PricePointRow,
   type Product,
   type Store,
+  type Watch,
 } from '@gier/db';
 import type { Ctx } from '../context';
+import { watchOf } from './users';
 
 export const toPricePoint = (r: PricePointRow): PricePoint => ({
   at: r.observedAt,
@@ -88,7 +91,14 @@ export const asVerdictSeries = (s: ListingSeries) => ({
   preferencePenaltyPct: s.store.rules?.preferenceThresholdPct,
 });
 
-export function loadSeries(ctx: Ctx, product: Product): ListingSeries[] {
+/** Prices one user may see: public ones plus those read with their own store logins (ADR-017). */
+export const visiblePoints = (viewer: number | null) =>
+  viewer == null
+    ? isNull(pricePoints.userId)
+    : or(isNull(pricePoints.userId), eq(pricePoints.userId, viewer));
+
+/** Price history per active listing, as `viewer` sees it (null = public prices only). */
+export function loadSeries(ctx: Ctx, product: Product, viewer: number | null): ListingSeries[] {
   const rows = ctx.db
     .select({ listing: listings, store: stores })
     .from(listings)
@@ -100,12 +110,19 @@ export function loadSeries(ctx: Ctx, product: Product): ListingSeries[] {
       marketplace: store.category === 'marketplace',
       dismissed: listing.dismissedPromotions,
     };
-    const points = ctx.db
+    const rows = ctx.db
       .select()
       .from(pricePoints)
-      .where(eq(pricePoints.listingId, listing.id))
+      .where(and(eq(pricePoints.listingId, listing.id), visiblePoints(viewer)))
       .orderBy(asc(pricePoints.observedAt))
-      .all()
+      .all();
+    // Once someone reads a store with their own login, that is their price there; the public price
+    // only fills the history from before.
+    const firstOwn = rows.find((r) => r.userId != null)?.observedAt.getTime();
+    const points = rows
+      .filter(
+        (r) => firstOwn === undefined || r.userId != null || r.observedAt.getTime() < firstOwn,
+      )
       .map(toPricePoint)
       // Applied to history too, so a wrong deal also leaves past lows and verdicts.
       .map((p) => ({ ...p, promotions: usablePromotions(p.promotions, filter) }));
@@ -229,9 +246,9 @@ export function aiCostForProduct(ctx: Ctx, productId: number) {
   );
 }
 
-export function productSummary(ctx: Ctx, product: Product) {
+export function productSummary(ctx: Ctx, product: Product, viewer: number | null) {
   const now = ctx.now();
-  const series = loadSeries(ctx, product);
+  const series = loadSeries(ctx, product, viewer);
   const verdict = productVerdict(series.map(asVerdictSeries), now);
   const first = Math.min(
     now.getTime(),
@@ -240,11 +257,20 @@ export function productSummary(ctx: Ctx, product: Product) {
   const lowest = lowestSeries(series.map(asVerdictSeries), new Date(first), now);
   const start = lowest[0]?.priceCents ?? null;
   const views = listingViews(series, now);
-  const activeAlerts = ctx.db
-    .select()
-    .from(alerts)
-    .where(and(eq(alerts.productId, product.id), eq(alerts.active, true)))
-    .all();
+  const activeAlerts =
+    viewer == null
+      ? []
+      : ctx.db
+          .select()
+          .from(alerts)
+          .where(
+            and(
+              eq(alerts.productId, product.id),
+              eq(alerts.userId, viewer),
+              eq(alerts.active, true),
+            ),
+          )
+          .all();
   return {
     id: product.id,
     name: product.name,
@@ -270,22 +296,38 @@ export function productSummary(ctx: Ctx, product: Product) {
   };
 }
 
-export function listProducts(ctx: Ctx) {
+/** The products a user follows and has not archived, newest first. */
+export function listProducts(ctx: Ctx, userId: number) {
   return ctx.db
-    .select()
-    .from(products)
-    .where(isNull(products.archivedAt))
-    .orderBy(desc(products.createdAt))
+    .select({ product: products })
+    .from(watches)
+    .innerJoin(products, eq(watches.productId, products.id))
+    .where(and(eq(watches.userId, userId), isNull(watches.archivedAt)))
+    .orderBy(desc(watches.createdAt))
     .all()
-    .map((p) => productSummary(ctx, p));
+    .map((r) => productSummary(ctx, r.product, userId));
 }
 
-export function productDetail(ctx: Ctx, productId: number) {
+/** A product as a user who follows it sees it; null when they do not follow it. */
+export function productDetail(ctx: Ctx, productId: number, userId: number) {
+  const watch = watchOf(ctx, userId, productId);
+  return watch ? buildDetail(ctx, productId, userId, watch) : null;
+}
+
+/**
+ * A product with public prices only and nobody's personal settings. For shared work such as buy advice,
+ * which every follower sees.
+ */
+export function publicDetail(ctx: Ctx, productId: number) {
+  return buildDetail(ctx, productId, null, null);
+}
+
+function buildDetail(ctx: Ctx, productId: number, viewer: number | null, watch: Watch | null) {
   const product = ctx.db.select().from(products).where(eq(products.id, productId)).get();
   if (!product) return null;
   const now = ctx.now();
-  const series = loadSeries(ctx, product);
-  const summary = productSummary(ctx, product);
+  const series = loadSeries(ctx, product, viewer);
+  const summary = productSummary(ctx, product, viewer);
   const first = Math.min(
     now.getTime(),
     ...series.flatMap((s) => s.points.map((p) => p.at.getTime())),
@@ -314,8 +356,9 @@ export function productDetail(ctx: Ctx, productId: number) {
     ...summary,
     fingerprint: product.fingerprint,
     gtin: product.gtin,
-    notes: product.notes,
-    targetPriceCents: product.targetPriceCents,
+    notes: watch?.notes ?? null,
+    targetPriceCents: watch?.targetPriceCents ?? null,
+    archived: Boolean(watch?.archivedAt),
     aiBudgetTier: product.aiBudgetTier,
     adviceMode: product.adviceMode,
     verdict,
@@ -326,11 +369,18 @@ export function productDetail(ctx: Ctx, productId: number) {
     })),
     listings: listingViews(series, now),
     changes,
-    alertRules: ctx.db.select().from(alerts).where(eq(alerts.productId, productId)).all(),
+    alertRules:
+      viewer == null
+        ? []
+        : ctx.db
+            .select()
+            .from(alerts)
+            .where(and(eq(alerts.productId, productId), eq(alerts.userId, viewer)))
+            .all(),
     advice: advice ? { text: advice.text, createdAt: advice.createdAt.toISOString() } : null,
     aiCost: aiCostForProduct(ctx, productId),
   };
 }
 
 export type ProductSummary = ReturnType<typeof productSummary>;
-export type ProductDetail = NonNullable<ReturnType<typeof productDetail>>;
+export type ProductDetail = NonNullable<ReturnType<typeof buildDetail>>;

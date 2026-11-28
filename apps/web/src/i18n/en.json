@@ -206,7 +206,12 @@
       "http": "error {{code}}",
       "failed": "could not load",
       "bad_json": "store search failed"
-    }
+    },
+    "existingTitle": "Gier already follows this",
+    "existingHint": "Someone else follows this product too. Follow it with its price history; your target price, alerts and notifications stay your own.",
+    "existingFollow": "Follow this one",
+    "existingOpen": "You follow this already",
+    "existingFollowed": "You now follow {{name}}"
   },
   "stores": {
     "title": "Store registry",
@@ -306,7 +311,9 @@
     "month": "This month",
     "mode": "Advice",
     "none": "No AI costs yet this month.",
-    "general": "General (recognition)"
+    "general": "General (recognition)",
+    "generalShared": "General and other people’s products",
+    "mine": "Your requests: {{amount}}"
   },
   "settings": {
     "title": "Settings",
@@ -354,7 +361,8 @@
       "unlink": "Unlink",
       "unlinked": "Telegram unlinked",
       "failed": "The Telegram service cannot be reached right now."
-    }
+    },
+    "signedInAs": "Signed in as {{email}}"
   },
   "welcome": {
     "title": "Gier keeps searching when you stop.",

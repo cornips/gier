@@ -10,7 +10,7 @@ import {
   startDiscovery,
 } from '../src/services/discovery';
 import { productDetail } from '../src/services/products';
-import { makeCtx, productPage } from './helpers';
+import { followAs, makeCtx, me, productPage } from './helpers';
 
 const syoss: Fingerprint = {
   title: 'Syoss Max Hold Haarspray 300 ml',
@@ -120,6 +120,7 @@ function addProduct(ctx: ReturnType<typeof makeCtx>) {
     })
     .returning()
     .all();
+  followAs(ctx, product!.id);
   return product!;
 }
 
@@ -140,6 +141,7 @@ describe('Syoss Max Hold: a real search that went wrong', () => {
       fingerprint: syoss,
       follow: true,
       useAi: false,
+      userId: me(ctx),
     });
     const by = (url: string) => candidates.find((c) => c.url === url)!;
 
@@ -173,7 +175,7 @@ describe('Syoss Max Hold: a real search that went wrong', () => {
     expect(followed[0]!.url).toBe(KRUIDVAT_PAGE);
 
     // The product page shows the same: promotion applied, card deal offered.
-    const detail = productDetail(ctx, product.id)!;
+    const detail = productDetail(ctx, product.id, me(ctx))!;
     const kvListing = detail.listings.find((l) => l.url === KRUIDVAT_PAGE)!;
     expect(kvListing.unitPriceCents).toBe(400);
     expect(kvListing.promotion?.kind).toBe('buy_get');
@@ -186,7 +188,9 @@ describe('Syoss Max Hold: a real search that went wrong', () => {
       .set({ rules: { ...(kruidvat.rules ?? {}), loyaltyCard: true } })
       .where(eq(stores.id, kruidvat.id))
       .run();
-    const withCard = productDetail(ctx, product.id)!.listings.find((l) => l.url === KRUIDVAT_PAGE)!;
+    const withCard = productDetail(ctx, product.id, me(ctx))!.listings.find(
+      (l) => l.url === KRUIDVAT_PAGE,
+    )!;
     expect(withCard.unitPriceCents).toBe(266);
     expect(withCard.cardPromotion).toBeNull();
   });
@@ -211,6 +215,7 @@ describe('Syoss Max Hold: a real search that went wrong', () => {
       fingerprint: syoss,
       follow: false,
       useAi: false,
+      userId: me(ctx),
     });
     const stats = ctx.db.select().from(discoveryRuns).where(eq(discoveryRuns.id, run!.id)).get()!
       .stats!;
@@ -231,6 +236,7 @@ describe('discovery scheduling', () => {
       fingerprint: syoss,
       follow: true,
       useAi: false,
+      userId: null,
     };
 
     ctx.db

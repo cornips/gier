@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n';
 import { notify } from '../src/services/notify';
-import { makeCtx } from './helpers';
+import { makeCtx, me } from './helpers';
 
 describe('Telegram notifications', () => {
   it('labels the link button in the user language', async () => {
@@ -23,9 +23,9 @@ describe('Telegram notifications', () => {
     }) as typeof fetch;
     const n = { kind: 'deal' as const, title: 'T', body: 'B', productId: null, urgent: true };
 
-    await notify(ctx, n);
-    setLanguage(ctx, 'nl');
-    await notify(ctx, n);
+    await notify(ctx, me(ctx), n);
+    setLanguage(ctx, me(ctx), 'nl');
+    await notify(ctx, me(ctx), n);
 
     expect(sent).toEqual([
       { text: 'View', url: 'https://gier.example.com/gier/notifications' },

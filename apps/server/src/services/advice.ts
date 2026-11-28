@@ -3,7 +3,8 @@ import { adviceMode, formatEuro, type Finding } from '@gier/core';
 import { adviceEntries, products } from '@gier/db';
 import type { Ctx } from '../context';
 import { AiUnavailable, averageAdviceCostEur, writeAdvice } from './ai';
-import { productDetail } from './products';
+import { publicDetail } from './products';
+import { language } from '../i18n';
 
 const FINDING_TEXT: Record<Finding['code'], string> = {
   raised_before_sale: 'price raised before the sale',
@@ -18,7 +19,7 @@ const FINDING_TEXT: Record<Finding['code'], string> = {
 };
 
 /** Compact, factual summary for the advice prompt (stays far below the token budget). */
-export function adviceSummary(detail: NonNullable<ReturnType<typeof productDetail>>): string {
+export function adviceSummary(detail: NonNullable<ReturnType<typeof publicDetail>>): string {
   const f = (c: number | null) => (c == null ? 'unknown' : formatEuro(c));
   const lines = [
     `Product: ${detail.name}`,
@@ -26,7 +27,6 @@ export function adviceSummary(detail: NonNullable<ReturnType<typeof productDetai
     `Lowest price now: ${f(detail.lowestCents)} at ${detail.lowestStore ?? 'unknown'}`,
     `Lowest 30 days: ${f(detail.verdict.low30)}; median 90 days: ${f(detail.verdict.median90)}; all-time low: ${f(detail.verdict.allTimeLow)}`,
     `Deal label: ${detail.verdict.label}`,
-    detail.targetPriceCents ? `User's target price: ${f(detail.targetPriceCents)}` : null,
     `Recent changes: ${
       detail.changes
         .slice(0, 8)
@@ -46,11 +46,16 @@ export function adviceSummary(detail: NonNullable<ReturnType<typeof productDetai
 export type AdviceResult =
   { status: 'ok'; text: string; costEur: number } | { status: 'skipped'; reason: string };
 
-/** Writes buy advice with Claude Haiku when the product's mode and budget allow it (ADR-009). */
+/**
+ * Writes buy advice with Claude Haiku when the product's mode and budget allow it (ADR-009). Advice is
+ * shared by everyone who follows the product (ADR-017), so it uses public prices only and nobody's
+ * target price. It is written in the language of whoever asked, or the installation default.
+ */
 export async function generateAdvice(
   ctx: Ctx,
   productId: number,
   requested: boolean,
+  requestedBy: number | null = null,
 ): Promise<AdviceResult> {
   const product = ctx.db.select().from(products).where(eq(products.id, productId)).get();
   if (!product) return { status: 'skipped', reason: 'not_found' };
@@ -71,10 +76,15 @@ export async function generateAdvice(
     if (last && ctx.now().getTime() - last.createdAt.getTime() < 12 * 3600_000)
       return { status: 'skipped', reason: 'recent' };
   }
-  const detail = productDetail(ctx, productId);
+  const detail = publicDetail(ctx, productId);
   if (!detail || detail.lowestCents === null) return { status: 'skipped', reason: 'no_prices' };
   try {
-    const { text, costEur, callId } = await writeAdvice(ctx, productId, adviceSummary(detail));
+    const { text, costEur, callId } = await writeAdvice(
+      ctx,
+      productId,
+      adviceSummary(detail),
+      language(ctx, requestedBy),
+    );
     ctx.db.insert(adviceEntries).values({ productId, text: text.trim(), aiCallId: callId }).run();
     return { status: 'ok', text: text.trim(), costEur };
   } catch (e) {

@@ -86,6 +86,7 @@ describe('AI with thinking models', () => {
       query: 'rexona',
       fingerprint: fp,
       follow: false,
+      userId: null,
     };
     const withoutAi = await runDiscovery(ctx, 0, { ...input, useAi: false });
     withClaude(ctx, { stop_reason: 'max_tokens', content: [] });

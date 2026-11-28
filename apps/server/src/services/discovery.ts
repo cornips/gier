@@ -15,6 +15,7 @@ import {
   type Fingerprint,
 } from '@gier/core';
 import {
+  alerts,
   discoveryRuns,
   exclusionRules,
   listings,
@@ -28,7 +29,9 @@ import {
 import type { Ctx } from '../context';
 import { AiUnavailable, judgeDoubtfulMatches } from './ai';
 import { fetchOffer, recordObservation } from './checker';
-import { notify } from './notify';
+import { notify, notifyWatchers } from './notify';
+import { cookiesOf, sessionOf } from './store-sessions';
+import { asUser } from './users';
 import { domainAgeDays } from './rdap';
 import { webSearch } from './search';
 import { ensureStore } from './stores';
@@ -107,6 +110,11 @@ interface RunInput {
   /** Follow trusted matches automatically (ADR-008). Only when a product exists. */
   follow: boolean;
   useAi: boolean;
+  /**
+   * Who asked (ADR-017): their store logins are used to read pages, those prices are stored as theirs,
+   * and the "search done" notice goes to them. Null for Gier's own weekly re-discovery.
+   */
+  userId: number | null;
 }
 
 /** When the web app last polled a run. A run that finishes unwatched sends a notification. */
@@ -165,10 +173,15 @@ export function startDiscovery(ctx: Ctx, input: RunInput): number {
   }
   const [run] = ctx.db
     .insert(discoveryRuns)
-    .values({ productId: input.productId, query: input.query, stage: 'search' })
+    .values({
+      productId: input.productId,
+      userId: input.userId,
+      query: input.query,
+      stage: 'search',
+    })
     .returning()
     .all();
-  void runDiscovery(ctx, run!.id, input).catch((e: unknown) => {
+  void asUser(input.userId, () => runDiscovery(ctx, run!.id, input)).catch((e: unknown) => {
     console.warn(`Discovery ${run!.id} failed`, e);
     updateRun(ctx, run!.id, {
       status: 'failed',
@@ -290,18 +303,23 @@ export async function runDiscovery(
 
   // 2. Read pages, known stores first. Browser renders only for known stores, a few per run.
   let renders = MAX_RENDERS;
+  /** Pages read with the user's own store login: their prices are only theirs. */
+  const readWithLogin = new Set<string>();
   const readAll = async (list: string[]): Promise<Read[]> =>
     Promise.all(
       list.map(async (url) => {
         const store = byDomain(domainOf(url));
         const mayRender = () => Boolean(store?.isFixed) && renders-- > 0;
-        const { offer, html, error } = await fetchOffer(ctx, url, store, { mayRender }).catch(
-          (e: unknown) => ({
-            offer: null,
-            html: undefined,
-            error: e instanceof Error ? e.message : 'failed',
-          }),
-        );
+        const session = store && input.userId ? sessionOf(ctx, input.userId, store.id) : null;
+        if (session) readWithLogin.add(url);
+        const { offer, html, error } = await fetchOffer(ctx, url, store, {
+          mayRender,
+          cookies: cookiesOf(ctx, session),
+        }).catch((e: unknown) => ({
+          offer: null,
+          html: undefined,
+          error: e instanceof Error ? e.message : 'failed',
+        }));
         if (error && (store || error !== 'no_price'))
           unread.push({ url, domain: domainOf(url), reason: error });
         return { url, store, offer, text: html ? stripTags(html).slice(-20_000) : '', error };
@@ -510,7 +528,7 @@ export async function runDiscovery(
         })
         .returning()
         .all();
-      recordObservation(ctx, listing!, c._offer!);
+      recordObservation(ctx, listing!, c._offer!, readWithLogin.has(c.url) ? input.userId : null);
       c.followed = true;
     }
     const image = toFollow.find((c) => c.imageUrl)?.imageUrl;
@@ -522,22 +540,39 @@ export async function runDiscovery(
       })
       .where(eq(products.id, product.id))
       .run();
-    if (!product.lastDiscoveryAt && !watched(runId)) {
+    if (!product.lastDiscoveryAt && !watched(runId) && input.userId) {
       // The first search for a product takes a while; tell the user when it is done.
-      const { t } = translator(ctx);
-      await notify(ctx, {
+      const { t } = translator(ctx, input.userId);
+      await notify(ctx, input.userId, {
         productId: product.id,
         kind: 'store',
         title: t('discovery.done.title', { product: product.name }),
         body: t('discovery.done.body', { count: toFollow.length }),
       });
     } else if (newStores && product.lastDiscoveryAt) {
-      await notify(ctx, {
-        productId: product.id,
-        kind: 'store',
-        title: translator(ctx).t('discovery.new.title', { product: product.name }),
-        body: translator(ctx).t('discovery.new.body', { count: newStores }),
-      });
+      const wanted = new Set(
+        ctx.db
+          .select({ userId: alerts.userId })
+          .from(alerts)
+          .where(
+            and(
+              eq(alerts.productId, product.id),
+              eq(alerts.kind, 'new_store'),
+              eq(alerts.active, true),
+            ),
+          )
+          .all()
+          .map((r) => r.userId),
+      );
+      await notifyWatchers(ctx, product.id, ({ t }, userId) =>
+        wanted.has(userId)
+          ? {
+              kind: 'store',
+              title: t('discovery.new.title', { product: product.name }),
+              body: t('discovery.new.body', { count: newStores }),
+            }
+          : null,
+      );
     }
   }
 

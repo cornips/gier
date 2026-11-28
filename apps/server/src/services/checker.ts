@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, isNull, lte, or } from 'drizzle-orm';
 import {
   addVat,
   DAY,
@@ -9,13 +9,25 @@ import {
   runChecks,
   type ExtractedOffer,
 } from '@gier/core';
-import { listings, pricePoints, products, stores, type Listing, type Store } from '@gier/db';
+import {
+  listings,
+  pricePoints,
+  products,
+  storeSessions,
+  stores,
+  watches,
+  type Listing,
+  type Product,
+  type Store,
+  type StoreSession,
+} from '@gier/db';
 import type { Ctx } from '../context';
-import { decrypt } from '../lib/crypto';
 import { evaluateAlerts } from './alerts';
 import { cookieHeader, renderHtml, type StoredCookie } from './browser-run';
-import { notify } from './notify';
+import { notify, notifyWatchers } from './notify';
 import { asVerdictSeries, loadSeries, toPricePoint } from './products';
+import { cookiesOf, sessionsAt } from './store-sessions';
+import { watcherIds } from './users';
 import { translator } from '../i18n';
 
 export interface CheckOutcome {
@@ -26,23 +38,14 @@ export interface CheckOutcome {
   error?: string;
 }
 
-function sessionCookies(ctx: Ctx, store: Store): StoredCookie[] {
-  if (!store.sessionEncrypted) return [];
-  try {
-    return JSON.parse(decrypt(store.sessionEncrypted, ctx.env.GIER_SECRET)) as StoredCookie[];
-  } catch {
-    return [];
-  }
-}
-
 /** Fetches a page politely; falls back to Browser Run when the plain fetch is blocked or has no price. */
 export async function fetchOffer(
   ctx: Ctx,
   url: string,
   store: Store | null,
-  opts: { mayRender?: () => boolean } = {},
+  opts: { mayRender?: () => boolean; cookies?: StoredCookie[] } = {},
 ): Promise<{ offer: ExtractedOffer | null; html?: string; error?: string }> {
-  const cookies = store ? sessionCookies(ctx, store) : [];
+  const cookies = opts.cookies ?? [];
   const domain = domainOf(url) ?? '';
   const res = await ctx.fetcher.get(url, {
     cookie: cookies.length ? cookieHeader(cookies, domain) : undefined,
@@ -102,31 +105,41 @@ const sameObservation = (a: typeof pricePoints.$inferSelect, o: ExtractedOffer) 
   (a.claimedDiscountPct ?? null) === (o.claimedDiscountPct ?? null) &&
   JSON.stringify(a.promotions ?? []) === JSON.stringify(o.promotions ?? []);
 
-/** Stores a price point only when something changed, plus one heartbeat per day (ADR-004). */
+const ownedBy = (userId: number | null) =>
+  userId == null ? isNull(pricePoints.userId) : eq(pricePoints.userId, userId);
+
+const lastObservation = (ctx: Ctx, listingId: number, userId: number | null) =>
+  ctx.db
+    .select()
+    .from(pricePoints)
+    .where(and(eq(pricePoints.listingId, listingId), ownedBy(userId)))
+    .orderBy(desc(pricePoints.observedAt))
+    .get();
+
+/**
+ * Stores a price point only when something changed, plus one heartbeat per day (ADR-004). A price read
+ * with someone's store login is stored as theirs (ADR-017); null = public.
+ */
 export function recordObservation(
   ctx: Ctx,
   listing: Listing,
   offer: ExtractedOffer,
+  userId: number | null = null,
 ): 'changed' | 'unchanged' {
-  const last = ctx.db
-    .select()
-    .from(pricePoints)
-    .where(eq(pricePoints.listingId, listing.id))
-    .orderBy(desc(pricePoints.observedAt))
-    .get();
+  const last = lastObservation(ctx, listing.id, userId);
   const now = ctx.now();
   if (last && sameObservation(last, offer)) {
     if (now.getTime() - last.observedAt.getTime() >= DAY) {
       ctx.db
         .insert(pricePoints)
-        .values({ ...rowFrom(listing, offer, now), isHeartbeat: true })
+        .values({ ...rowFrom(listing, offer, now), userId, isHeartbeat: true })
         .run();
     }
     return 'unchanged';
   }
   ctx.db
     .insert(pricePoints)
-    .values(rowFrom(listing, offer, now))
+    .values({ ...rowFrom(listing, offer, now), userId })
     .run();
   return 'changed';
 }
@@ -144,26 +157,122 @@ const rowFrom = (listing: Listing, o: ExtractedOffer, at: Date) => ({
   promotions: o.promotions?.length ? o.promotions : null,
 });
 
+/** What one user sees of a product, for alerts before and after a check. */
+function viewOf(ctx: Ctx, product: Product, listingId: number, userId: number) {
+  const now = ctx.now();
+  const series = loadSeries(ctx, product, userId);
+  const mine = series.find((s) => s.listing.id === listingId);
+  return {
+    verdict: productVerdict(series.map(asVerdictSeries), now),
+    findings: mine
+      ? runChecks({
+          storeName: mine.store.name,
+          points: mine.unitPoints,
+          others: series
+            .filter((s) => s !== mine)
+            .map((s) => ({ storeName: s.store.name, points: s.unitPoints })),
+          now,
+        })
+      : [],
+  };
+}
+
+/**
+ * One read of a listing: the public page, or the page as one user sees it with their store login.
+ * Who is affected: everyone who follows the product, or only that user.
+ */
+interface Pass {
+  userId: number | null;
+  session: StoreSession | null;
+}
+
+type PassResult =
+  | {
+      kind: 'ok';
+      status: 'changed' | 'unchanged';
+      priceCents: number | null;
+      name: string | null;
+      dealLabel: boolean;
+    }
+  | { kind: 'failed'; error: string }
+  | { kind: 'rejected'; error: string };
+
+async function runPass(
+  ctx: Ctx,
+  pass: Pass,
+  listing: Listing,
+  product: Product,
+  store: Store,
+  audience: number[],
+): Promise<PassResult> {
+  const before = new Map(audience.map((u) => [u, viewOf(ctx, product, listing.id, u)]));
+  const wasOutOfStock = lastObservation(ctx, listing.id, pass.userId)?.inStock === false;
+
+  const { offer, error } = await fetchOffer(ctx, listing.url, store, {
+    cookies: cookiesOf(ctx, pass.session),
+  });
+  if (!offer?.priceCents || error) return { kind: 'failed', error: error ?? 'no_price' };
+  const { offer: ruled, rejected } = applyStoreRules(offer, store);
+  if (rejected) return { kind: 'rejected', error: rejected };
+
+  const status = recordObservation(ctx, listing, ruled, pass.userId);
+  if (status === 'changed') {
+    for (const [userId, was] of before) {
+      const now = viewOf(ctx, product, listing.id, userId);
+      await evaluateAlerts(ctx, userId, {
+        productId: product.id,
+        storeName: store.name,
+        previousLowest: was.verdict.currentLowest,
+        newLowest: now.verdict.currentLowest,
+        allTimeLowBefore: was.verdict.allTimeLow,
+        backInStock: wasOutOfStock && ruled.availability !== 'out_of_stock',
+        findings: now.findings,
+        previousFindings: was.findings,
+      });
+    }
+  }
+  return {
+    kind: 'ok',
+    status,
+    priceCents: ruled.priceCents,
+    name: ruled.name ?? null,
+    dealLabel: Boolean(ruled.dealLabel),
+  };
+}
+
+/** A user's store login stopped working: after three failed reads, ask them to log in again. */
+async function sessionFailed(ctx: Ctx, session: StoreSession, store: Store, productId: number) {
+  const failStreak = session.failStreak + 1;
+  ctx.db.update(storeSessions).set({ failStreak }).where(eq(storeSessions.id, session.id)).run();
+  if (failStreak !== 3) return;
+  const { t } = translator(ctx, session.userId);
+  await notify(ctx, session.userId, {
+    productId,
+    kind: 'login',
+    title: t('store.relogin.title', { store: store.name }),
+    body: t('store.relogin.body'),
+    data: { storeId: store.id },
+  });
+}
+
+/**
+ * Checks one listing. Prices are shared, except at stores where someone has their own login: there
+ * Gier reads the page once per login, and each read only counts for its user (ADR-017). Stores that
+ * need a login are not read without one, unless nobody has logged in yet (then the public page is
+ * tried, so the failure asks people to log in).
+ */
 export async function checkListing(ctx: Ctx, listing: Listing): Promise<CheckOutcome> {
   const store = ctx.db.select().from(stores).where(eq(stores.id, listing.storeId)).get()!;
   const product = ctx.db.select().from(products).where(eq(products.id, listing.productId)).get()!;
-  const now = ctx.now();
-  const before = loadSeries(ctx, product);
-  const verdictBefore = productVerdict(before.map(asVerdictSeries), now);
-  const mine = before.find((s) => s.listing.id === listing.id);
-  const findingsBefore = mine
-    ? runChecks({
-        storeName: store.name,
-        points: mine.unitPoints,
-        others: before
-          .filter((s) => s !== mine)
-          .map((s) => ({ storeName: s.store.name, points: s.unitPoints })),
-        now,
-      })
-    : [];
-  const wasOutOfStock = mine?.points.at(-1)?.inStock === false;
+  const watchers = watcherIds(ctx, product.id);
+  const sessions = sessionsAt(ctx, store.id, watchers);
+  const withoutLogin = watchers.filter((u) => !sessions.some((s) => s.userId === u));
+  const passes: Pass[] = sessions.map((session) => ({ userId: session.userId, session }));
+  // The public page, for whoever has no login here (or when nobody logged in at all).
+  if (!sessions.length || (!store.requiresLogin && withoutLogin.length))
+    passes.push({ userId: null, session: null });
 
-  const { offer, error } = await fetchOffer(ctx, listing.url, store);
+  const now = ctx.now();
   const recentChanges = ctx.db
     .select({ id: pricePoints.id })
     .from(pricePoints)
@@ -176,14 +285,49 @@ export async function checkListing(ctx: Ctx, listing: Listing): Promise<CheckOut
     )
     .all().length;
 
-  if (!offer?.priceCents || error) {
+  const results: { pass: Pass; result: PassResult }[] = [];
+  for (const pass of passes) {
+    const audience = pass.userId == null ? withoutLogin : [pass.userId];
+    const result = await runPass(ctx, pass, listing, product, store, audience);
+    results.push({ pass, result });
+    if (pass.session && result.kind === 'failed')
+      await sessionFailed(ctx, pass.session, store, product.id);
+    else if (pass.session && pass.session.failStreak)
+      ctx.db
+        .update(storeSessions)
+        .set({ failStreak: 0 })
+        .where(eq(storeSessions.id, pass.session.id))
+        .run();
+  }
+
+  const ok = results.flatMap((r) =>
+    r.result.kind === 'ok' ? [{ ...r.result, pass: r.pass }] : [],
+  );
+  const outcome = { listingId: listing.id, productId: listing.productId };
+
+  if (!ok.length) {
+    const rejected = results.find((r) => r.result.kind === 'rejected')?.result;
+    if (rejected && rejected.kind === 'rejected') {
+      ctx.db
+        .update(listings)
+        .set({
+          lastCheckedAt: now,
+          lastError: rejected.error,
+          nextCheckAt: new Date(now.getTime() + DAY),
+        })
+        .where(eq(listings.id, listing.id))
+        .run();
+      return { ...outcome, status: 'skipped', error: rejected.error };
+    }
+    const failed = results[results.length - 1]!.result;
+    const error = failed.kind === 'failed' ? failed.error : 'no_price';
     const failStreak = listing.failStreak + 1;
     ctx.db
       .update(listings)
       .set({
         lastCheckedAt: now,
         failStreak,
-        lastError: error ?? 'no_price',
+        lastError: error,
         nextCheckAt: new Date(
           now.getTime() + nextCheckDelay({ now, hasDealLabel: false, recentChanges, failStreak }),
         ),
@@ -195,58 +339,35 @@ export async function checkListing(ctx: Ctx, listing: Listing): Promise<CheckOut
       .set({ failCount: store.failCount + 1 })
       .where(eq(stores.id, store.id))
       .run();
-    if (failStreak === 3) {
-      await notify(ctx, {
-        productId: product.id,
-        kind: store.requiresLogin && !store.sessionEncrypted ? 'login' : 'warning',
+    // Logins report their own trouble (sessionFailed); this is about the public page.
+    if (failStreak === 3 && passes.some((p) => p.session === null)) {
+      await notifyWatchers(ctx, product.id, ({ t }) => ({
+        kind: store.requiresLogin ? 'login' : 'warning',
         title: store.requiresLogin
-          ? translator(ctx).t('store.relogin.title', { store: store.name })
-          : translator(ctx).t('store.attention.title', { store: store.name }),
+          ? t('store.relogin.title', { store: store.name })
+          : t('store.attention.title', { store: store.name }),
         body: store.requiresLogin
-          ? translator(ctx).t('store.relogin.body')
-          : translator(ctx).t('store.attention.body', {
-              product: product.name,
-              error: error ?? 'no_price',
-            }),
+          ? t('store.relogin.body')
+          : t('store.attention.body', { product: product.name, error }),
         data: { storeId: store.id },
-      });
+      }));
     }
-    return {
-      listingId: listing.id,
-      productId: listing.productId,
-      status: 'failed',
-      error: error ?? 'no_price',
-    };
+    return { ...outcome, status: 'failed', error };
   }
 
-  const { offer: ruled, rejected } = applyStoreRules(offer, store);
-  if (rejected) {
-    ctx.db
-      .update(listings)
-      .set({ lastCheckedAt: now, lastError: rejected, nextCheckAt: new Date(now.getTime() + DAY) })
-      .where(eq(listings.id, listing.id))
-      .run();
-    return {
-      listingId: listing.id,
-      productId: listing.productId,
-      status: 'skipped',
-      error: rejected,
-    };
-  }
-
-  const status = recordObservation(ctx, listing, ruled);
+  const best = ok.find((r) => r.pass.userId == null) ?? ok[0]!;
   ctx.db
     .update(listings)
     .set({
       lastCheckedAt: now,
       failStreak: 0,
       lastError: null,
-      title: listing.title ?? ruled.name,
+      title: listing.title ?? best.name,
       nextCheckAt: new Date(
         now.getTime() +
           nextCheckDelay({
             now,
-            hasDealLabel: Boolean(ruled.dealLabel),
+            hasDealLabel: ok.some((r) => r.dealLabel),
             recentChanges,
             failStreak: 0,
           }),
@@ -259,36 +380,10 @@ export async function checkListing(ctx: Ctx, listing: Listing): Promise<CheckOut
     .set({ lastSuccessAt: now, failCount: 0 })
     .where(eq(stores.id, store.id))
     .run();
-
-  if (status === 'changed') {
-    const later = ctx.now();
-    const after = loadSeries(ctx, product);
-    const verdictAfter = productVerdict(after.map(asVerdictSeries), later);
-    const mineAfter = after.find((s) => s.listing.id === listing.id)!;
-    const findings = runChecks({
-      storeName: store.name,
-      points: mineAfter.unitPoints,
-      others: after
-        .filter((s) => s !== mineAfter)
-        .map((s) => ({ storeName: s.store.name, points: s.unitPoints })),
-      now: later,
-    });
-    await evaluateAlerts(ctx, {
-      productId: product.id,
-      storeName: store.name,
-      previousLowest: verdictBefore.currentLowest,
-      newLowest: verdictAfter.currentLowest,
-      allTimeLowBefore: verdictBefore.allTimeLow,
-      backInStock: wasOutOfStock && ruled.availability !== 'out_of_stock',
-      findings,
-      previousFindings: findingsBefore,
-    });
-  }
   return {
-    listingId: listing.id,
-    productId: listing.productId,
-    status,
-    priceCents: ruled.priceCents,
+    ...outcome,
+    status: ok.some((r) => r.status === 'changed') ? 'changed' : 'unchanged',
+    priceCents: best.priceCents,
   };
 }
 
@@ -302,7 +397,13 @@ export async function runDueChecks(ctx: Ctx, limit = 25): Promise<CheckOutcome[]
     .where(
       and(
         eq(listings.active, true),
-        isNull(products.archivedAt),
+        // Only products someone still follows (ADR-017).
+        exists(
+          ctx.db
+            .select({ id: watches.id })
+            .from(watches)
+            .where(and(eq(watches.productId, products.id), isNull(watches.archivedAt))),
+        ),
         or(isNull(listings.nextCheckAt), lte(listings.nextCheckAt, now)),
       ),
     )

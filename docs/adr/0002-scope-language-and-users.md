@@ -1,6 +1,6 @@
 # ADR-002: Scope, language and users
 
-- Status: Accepted
+- Status: Accepted; the users part is replaced by [ADR-017](0017-accounts-behind-an-identity-aware-proxy.md)
 - Date: 2026-11-22
 
 ## Context
@@ -9,7 +9,7 @@ Gier automates everyday price research: search a product, find the top trustwort
 
 ## Decision
 
-- Single user, self-hosted. No accounts, no multi-tenancy.
+- Single user, self-hosted. No accounts, no multi-tenancy. _(Replaced by ADR-017: optional accounts behind an identity-aware proxy; single user stays the default.)_
 - English is the source language for code, commits, issues, docs and the UI. The UI follows the browser or system language when a translation exists, and can be switched in Settings. Dutch ships as the first translation; more are welcome.
 - Netherlands first for shopping: Dutch shops, euro prices, Dutch search results.
 

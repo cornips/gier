@@ -28,6 +28,7 @@ import type {
   AlertKind,
   BudgetTier,
   DiscoveryCandidate,
+  ExistingProduct,
   Fingerprint,
   FingerprintProposal,
 } from '@/lib/types';
@@ -285,6 +286,10 @@ function ProductStep({
           {t('wizard.confirmTitle')}
         </h1>
       </div>
+
+      {p.existing?.map((e) => (
+        <ExistingCard key={e.id} product={e} />
+      ))}
 
       {p.reference && <ReferenceImage reference={p.reference} name={draft.name} />}
 
@@ -783,6 +788,58 @@ function Thumb({ url, className }: { url?: string | null; className?: string }) 
 }
 
 /** "Is this the product?": a picture from the search results, so the user can check the match. */
+/**
+ * Someone already follows this product (ADR-017): follow it with its history instead of starting a
+ * new search. Nothing says who.
+ */
+function ExistingCard({ product }: { product: ExistingProduct }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const followIt = useMutation({
+    mutationFn: () => api.followProduct(product.id, product.token),
+    onSuccess: () => {
+      toast.success(t('wizard.existingFollowed', { name: product.name }));
+      void qc.invalidateQueries({ queryKey: ['products'] });
+      void navigate(`/p/${product.id}`);
+    },
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <section
+      className="flex items-center gap-4 rounded-2xl border border-foreground bg-card p-4"
+      aria-label={t('wizard.existingTitle')}
+    >
+      {product.imageUrl ? (
+        <img
+          src={imageSrc(product.imageUrl)}
+          alt=""
+          className="size-16 shrink-0 rounded-xl bg-white object-contain"
+        />
+      ) : null}
+      <div className="grid flex-1 gap-1 text-sm">
+        <span className="font-semibold">{t('wizard.existingTitle')}</span>
+        <span className="font-medium">{product.name}</span>
+        <span className="text-muted-foreground">{t('wizard.existingHint')}</span>
+      </div>
+      {product.following ? (
+        <Button variant="outline" onClick={() => void navigate(`/p/${product.id}`)}>
+          {t('wizard.existingOpen')}
+        </Button>
+      ) : (
+        <Button onClick={() => followIt.mutate()} disabled={followIt.isPending}>
+          {followIt.isPending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <Check className="size-4" aria-hidden />
+          )}
+          {t('wizard.existingFollow')}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 function ReferenceImage({
   reference,
   name,

@@ -3,7 +3,8 @@ import { HEADERS, verifySignature } from '@gier/relay-protocol';
 import { createApp } from '../src/app';
 import { notify } from '../src/services/notify';
 import { forgetRelayIdentities, relaySubject } from '../src/services/relay';
-import { makeCtx } from './helpers';
+import { ensureUser } from '../src/services/users';
+import { makeCtx, me } from './helpers';
 
 /** A stand-in relay that checks signatures the way gier-relay does. */
 function fakeRelay() {
@@ -57,11 +58,12 @@ function fakeRelay() {
   return { http, calls, links };
 }
 
-function setup() {
+function setup(env: Record<string, string> = {}) {
   const ctx = makeCtx(
     {},
     {
       env: {
+        ...env,
         GIER_RELAY_URL: 'https://relay.test',
         GIER_RELAY_REGISTRATION_TOKEN: 'reg',
         GIER_PUBLIC_URL: 'https://gier.example.com',
@@ -82,8 +84,8 @@ describe('Telegram via the shared relay', () => {
   it('registers once and sends notifications signed, with a path inside Gier', async () => {
     const { ctx, relay } = setup();
     const n = { kind: 'deal' as const, title: 'Topdeal', body: 'B', productId: null, urgent: true };
-    const first = await notify(ctx, n);
-    await notify(ctx, n);
+    const first = await notify(ctx, me(ctx), n);
+    await notify(ctx, me(ctx), n);
 
     expect(first.deliveredVia).toContain('telegram');
     expect(relay.calls.filter((c) => c.path === '/v1/installations')).toHaveLength(1);
@@ -124,6 +126,26 @@ describe('Telegram via the shared relay', () => {
       headers: as('a@x.nl'),
     });
     expect(mine.status).toBe(200);
+  });
+
+  it('with accounts, sends each notification only to the chats of its user (ADR-017)', async () => {
+    const { ctx, relay } = setup({
+      GIER_AUTH: 'header',
+      GIER_AUTH_HEADER: 'cf-access-authenticated-user-email',
+    });
+    const ann = ensureUser(ctx, 'Ann@x.nl', 'Ann@x.nl');
+    const n = { kind: 'deal' as const, title: 'Topdeal', body: 'B', productId: null, urgent: true };
+    await notify(ctx, ann.id, n);
+    const sent = relay.calls.filter((c) => c.path === '/v1/notifications');
+    // Same subject the user linked their chat with, so existing links keep working.
+    expect(sent[0]!.body.subject).toBe(relaySubject(ctx, 'ann@x.nl'));
+  });
+
+  it('without accounts, sends to every linked chat as before', async () => {
+    const { ctx, relay } = setup();
+    await notify(ctx, me(ctx), { kind: 'deal', title: 'T', body: 'B', urgent: true });
+    const sent = relay.calls.find((c) => c.path === '/v1/notifications')!;
+    expect(sent.body.subject).toBeUndefined();
   });
 
   it('keeps the own bot when no relay is configured', async () => {

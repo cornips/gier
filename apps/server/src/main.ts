@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
-import { and, isNull, lte, or } from 'drizzle-orm';
-import { openDb, products } from '@gier/db';
+import { and, eq, exists, isNull, lte, or } from 'drizzle-orm';
+import { dirname, join } from 'node:path';
+import { openDb, products, watches } from '@gier/db';
 import { createApp } from './app';
 import type { Ctx } from './context';
 import { loadEnv } from './env';
@@ -10,6 +11,7 @@ import { generateAdvice } from './services/advice';
 import { runDueChecks } from './services/checker';
 import { sendDigestIfDue } from './services/digest';
 import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/discovery';
+import { applyOwnersFile } from './services/owners';
 import { seedStores } from './services/stores';
 
 const env = loadEnv();
@@ -28,6 +30,17 @@ const added = seedStores(ctx);
 if (added) console.log(`Seeded ${added} fixed stores`);
 // A restart ends every discovery that was still running.
 failInterruptedRuns(ctx);
+
+// ADR-017: who is signed in, and a one-time hand-over of existing products to accounts.
+console.log(
+  env.GIER_AUTH === 'none'
+    ? 'Accounts: off (one user)'
+    : `Accounts: on (${env.GIER_AUTH === 'cloudflare-access' ? 'Cloudflare Access' : `header ${env.GIER_AUTH_HEADER}`})`,
+);
+if (env.DATABASE_FILE !== ':memory:') {
+  const report = applyOwnersFile(ctx, join(dirname(env.DATABASE_FILE), 'owners.json'));
+  if (report) for (const line of report) console.log(`owners.json: ${line}`);
+}
 
 const app = createApp(ctx);
 const base = env.GIER_BASE_PATH;
@@ -76,7 +89,12 @@ if (env.SCHEDULER === 'on') {
         .from(products)
         .where(
           and(
-            isNull(products.archivedAt),
+            exists(
+              db
+                .select({ id: watches.id })
+                .from(watches)
+                .where(and(eq(watches.productId, products.id), isNull(watches.archivedAt))),
+            ),
             or(isNull(products.lastDiscoveryAt), lte(products.lastDiscoveryAt, weekAgo)),
           ),
         )
@@ -90,11 +108,13 @@ if (env.SCHEDULER === 'on') {
           fingerprint: p.fingerprint,
           follow: true,
           useAi: p.aiBudgetTier !== 'none',
+          userId: null,
         });
       }
 
       // Weekly digest (F17), Sunday 10:00 Europe/Amsterdam.
-      if (await sendDigestIfDue(ctx)) console.log('Weekly digest sent');
+      const digests = await sendDigestIfDue(ctx);
+      if (digests) console.log(`Weekly digest sent to ${digests} user(s)`);
     } catch (e) {
       console.error('Scheduler tick failed', e);
     } finally {

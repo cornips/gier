@@ -41,6 +41,9 @@ export default function CostsPage() {
           />
           <p className="mt-1 text-xs opacity-75">
             {t('costs.cap')} {euroPrecise(c.rules.globalCapEur)}
+            {c.accounts && c.mineEur != null && (
+              <> · {t('costs.mine', { amount: euroPrecise(c.mineEur) })}</>
+            )}
           </p>
         </div>
         <div className="rounded-2xl border bg-card p-5">
@@ -92,7 +95,9 @@ export default function CostsPage() {
                           {r.name}
                         </Link>
                       ) : (
-                        <span className="text-muted-foreground">{t('costs.general')}</span>
+                        <span className="text-muted-foreground">
+                          {t(c.accounts ? 'costs.generalShared' : 'costs.general')}
+                        </span>
                       )}
                       {r.tier && (
                         <p className="text-xs text-muted-foreground">

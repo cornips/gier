@@ -1,12 +1,11 @@
-import { eq, isNull } from 'drizzle-orm';
-import { products, settings } from '@gier/db';
+import { eq } from 'drizzle-orm';
+import { users } from '@gier/db';
 import type { Ctx } from '../context';
 import { notify } from './notify';
-import { productSummary } from './products';
+import { listProducts } from './products';
 import { spentThisMonthEur } from './ai';
 import { translator } from '../i18n';
 
-const KEY = 'digest.lastSentAt';
 const WEEK = 7 * 86_400_000;
 
 /** Sunday 10:00 in Europe/Amsterdam, or later that day if the server was down. */
@@ -25,19 +24,22 @@ export function digestDue(now: Date, lastSentAt: number | null): boolean {
   return lastSentAt === null || now.getTime() - lastSentAt > WEEK - 86_400_000;
 }
 
-/** F17: one weekly summary of what moved, instead of many small pings. */
-export async function sendDigestIfDue(ctx: Ctx): Promise<boolean> {
+/** F17: one weekly summary of what moved, instead of many small pings. One per user (ADR-017). */
+export async function sendDigestIfDue(ctx: Ctx): Promise<number> {
   const now = ctx.now();
-  const row = ctx.db.select().from(settings).where(eq(settings.key, KEY)).get();
-  const last = typeof row?.value === 'number' ? row.value : null;
-  if (!digestDue(now, last)) return false;
+  let sent = 0;
+  for (const user of ctx.db.select().from(users).all()) {
+    if (!digestDue(now, user.digestSentAt?.getTime() ?? null)) continue;
+    if (await sendDigest(ctx, user.id)) {
+      ctx.db.update(users).set({ digestSentAt: now }).where(eq(users.id, user.id)).run();
+      sent += 1;
+    }
+  }
+  return sent;
+}
 
-  const summaries = ctx.db
-    .select()
-    .from(products)
-    .where(isNull(products.archivedAt))
-    .all()
-    .map((p) => productSummary(ctx, p));
+async function sendDigest(ctx: Ctx, userId: number): Promise<boolean> {
+  const summaries = listProducts(ctx, userId);
   if (!summaries.length) return false;
 
   const deals = summaries.filter((s) => s.label === 'topdeal' || s.label === 'good');
@@ -45,7 +47,7 @@ export async function sendDigestIfDue(ctx: Ctx): Promise<boolean> {
     (s) => s.lowestCents != null && s.allTimeLow != null && s.lowestCents <= s.allTimeLow,
   );
   const fakes = summaries.reduce((n, s) => n + s.fakeDiscounts, 0);
-  const { t, money } = translator(ctx);
+  const { t, money } = translator(ctx, userId);
   const lines = [
     ...deals.slice(0, 5).map((s) =>
       t('digest.deal', {
@@ -59,15 +61,10 @@ export async function sendDigestIfDue(ctx: Ctx): Promise<boolean> {
     t('digest.ai', { cost: money(Math.round(spentThisMonthEur(ctx) * 100)) }),
   ].filter(Boolean);
 
-  await notify(ctx, {
+  await notify(ctx, userId, {
     kind: 'digest',
     title: deals.length ? t('digest.title.deals', { count: deals.length }) : t('digest.title.none'),
     body: lines.join('\n'),
   });
-  ctx.db
-    .insert(settings)
-    .values({ key: KEY, value: now.getTime() })
-    .onConflictDoUpdate({ target: settings.key, set: { value: now.getTime() } })
-    .run();
   return true;
 }

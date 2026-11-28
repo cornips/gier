@@ -6,6 +6,7 @@ import type {
   FingerprintProposal,
   Handoff,
   Health,
+  Me,
   NotificationRow,
   ProductDetail,
   ProductSummary,
@@ -92,6 +93,7 @@ export interface CreateProductInput {
 
 export const api = {
   health: () => request<Health>('/health'),
+  me: () => request<Me>('/me'),
   sendFeedback: (body: {
     kind: 'bug' | 'idea' | 'question' | 'other';
     message: string;
@@ -104,6 +106,12 @@ export const api = {
     request<{ product: { id: number }; runId: number | null }>('/products', {
       method: 'POST',
       json: input,
+    }),
+  /** Follow a product someone already follows: shared prices, your own alerts (ADR-017). */
+  followProduct: (id: number, token: string) =>
+    request<{ product: { id: number; name: string } }>(`/products/${id}/follow`, {
+      method: 'POST',
+      json: { token },
     }),
   productFromUrl: (url: string) =>
     request<{ product: { id: number } }>('/products/from-url', { method: 'POST', json: { url } }),

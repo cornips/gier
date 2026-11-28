@@ -26,6 +26,20 @@ export async function currentSubscription() {
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
+/**
+ * Tells Gier again which signed-in user this device belongs to (ADR-017). Runs once per app start;
+ * only when the user already allowed notifications, so it never asks.
+ */
+export async function refreshPush() {
+  try {
+    if (!pushSupported() || Notification.permission !== 'granted') return;
+    const sub = await currentSubscription();
+    if (sub) await api.subscribe(sub.toJSON());
+  } catch {
+    // Not important enough to bother anyone: the next start tries again.
+  }
+}
+
 export async function enablePush(): Promise<'on' | 'denied' | 'unsupported' | 'no_key'> {
   if (!pushSupported()) return 'unsupported';
   const { publicKey } = await api.pushKey();
