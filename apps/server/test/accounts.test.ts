@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { mkdtempSync, existsSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { fingerprintFromTitle } from '@gier/core';
 import {
@@ -15,17 +12,15 @@ import {
   storeSessions,
   stores,
   users,
-  watches,
 } from '@gier/db';
 import { createApp } from '../src/app';
 import { encrypt } from '../src/lib/crypto';
 import { checkListing } from '../src/services/checker';
 import { forgetAccessKeys } from '../src/services/identity';
 import { notify } from '../src/services/notify';
-import { applyOwnersFile } from '../src/services/owners';
 import { productDetail } from '../src/services/products';
 import { saveSession } from '../src/services/store-sessions';
-import { defaultUser, ensureUser, follow } from '../src/services/users';
+import { ensureUser, follow } from '../src/services/users';
 import { makeCtx, productPage } from './helpers';
 
 const TEAM = 'gier-test.cloudflareaccess.com';
@@ -385,111 +380,6 @@ describe('store logins are personal', () => {
     for (let i = 0; i < 3; i += 1) await checkListing(ctx, listing);
     const inbox = ctx.db.select().from(notifications).all();
     expect(inbox.map((n) => [n.userId, n.kind])).toEqual([[ann.id, 'login']]);
-  });
-});
-
-describe('handing over single-user products (owners.json)', () => {
-  function legacyInstallation(env: Record<string, string> = {}) {
-    const ctx = makeCtx({}, { env: { GIER_AUTH: 'header', ...env } });
-    const legacy = defaultUser(ctx);
-    const add = (name: string, target: number | null = null) => {
-      const p = ctx.db
-        .insert(products)
-        .values({ name, fingerprint: fingerprintFromTitle(name) })
-        .returning()
-        .get();
-      ctx.db
-        .insert(watches)
-        .values({ userId: legacy.id, productId: p.id, targetPriceCents: target })
-        .run();
-      ctx.db
-        .insert(alerts)
-        .values({ userId: legacy.id, productId: p.id, kind: 'all_time_low' })
-        .run();
-      return p;
-    };
-    return { ctx, legacy, add };
-  }
-
-  it('gives each product to its owners and the rest to one person, once', () => {
-    const { ctx, legacy, add } = legacyInstallation();
-    const sony = add('Sony WH-1000XM6', 29900);
-    const deo = add('Rexona deo');
-    const lego = add('LEGO Technic 42171');
-    const whey = add('Whey Prote\u0069\u0308nepoeder Double Rich Chocolate'); // ï written as i + ¨
-    const sligro = ctx.db.select().from(stores).where(eq(stores.domain, 'sligro.nl')).get()!;
-    saveSession(ctx, legacy.id, sligro.id, []);
-    ctx.db
-      .insert(pushSubscriptions)
-      .values({ userId: legacy.id, endpoint: 'https://push/1', p256dh: 'k', auth: 'a' })
-      .run();
-    ctx.db
-      .insert(notifications)
-      .values([
-        { userId: legacy.id, productId: lego.id, kind: 'deal', title: 'Lego', body: '' },
-        { userId: legacy.id, productId: null, kind: 'digest', title: 'Week', body: '' },
-      ])
-      .run();
-
-    const dir = mkdtempSync(join(tmpdir(), 'gier-owners-'));
-    const file = join(dir, 'owners.json');
-    writeFileSync(
-      file,
-      JSON.stringify({
-        owners: {
-          'Ann@x.nl': [sony.id, 'rexona DEO'],
-          'bob@x.nl': [sony.id, 'LEGO  Technic 42171 ', 'Does not exist'],
-          'S.M.Carl@x.nl': ['whey proteïnepoeder double rich chocolate'],
-        },
-        rest: 'ann@x.nl',
-      }),
-    );
-    const report = applyOwnersFile(ctx, file)!;
-    expect(report.join('\n')).toContain('"Does not exist" not found');
-    expect(existsSync(file)).toBe(false);
-    expect(existsSync(join(dir, 'owners.applied.json'))).toBe(true);
-    expect(applyOwnersFile(ctx, file)).toBeNull();
-
-    const ann = ctx.db.select().from(users).where(eq(users.subject, 'ann@x.nl')).get()!;
-    const bob = ctx.db.select().from(users).where(eq(users.subject, 'bob@x.nl')).get()!;
-    const following = (userId: number) =>
-      ctx.db
-        .select()
-        .from(watches)
-        .where(eq(watches.userId, userId))
-        .all()
-        .map((w) => w.productId)
-        .sort();
-    expect(following(ann.id)).toEqual([sony.id, deo.id].sort());
-    expect(following(bob.id)).toEqual([sony.id, lego.id].sort());
-    expect(following(legacy.id)).toEqual([]);
-    const carl = ctx.db.select().from(users).where(eq(users.subject, 's.m.carl@x.nl')).get()!;
-    expect(following(carl.id)).toEqual([whey.id]);
-    // Both owners keep the target price and alerts.
-    expect(productDetail(ctx, sony.id, bob.id)!.targetPriceCents).toBe(29900);
-    expect(ctx.db.select().from(alerts).where(eq(alerts.userId, bob.id)).all()).toHaveLength(2);
-    // The store login, the loose notification and the language go to "rest"; Lego's to Bob.
-    expect(
-      ctx.db
-        .select()
-        .from(storeSessions)
-        .all()
-        .map((s) => s.userId),
-    ).toEqual([ann.id]);
-    const inbox = ctx.db.select().from(notifications).all();
-    expect(inbox.find((n) => n.title === 'Lego')!.userId).toBe(bob.id);
-    expect(inbox.find((n) => n.title === 'Week')!.userId).toBe(ann.id);
-    // Devices register again for whoever uses them.
-    expect(ctx.db.select().from(pushSubscriptions).all()).toEqual([]);
-  });
-
-  it('does nothing without accounts', () => {
-    const ctx = makeCtx({});
-    const dir = mkdtempSync(join(tmpdir(), 'gier-owners-'));
-    const file = join(dir, 'owners.json');
-    writeFileSync(file, JSON.stringify({ owners: {}, rest: 'ann@x.nl' }));
-    expect(applyOwnersFile(ctx, file)![0]).toMatch(/accounts are off/);
-    expect(existsSync(file)).toBe(true);
   });
 });
 

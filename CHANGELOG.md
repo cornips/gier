@@ -22,7 +22,7 @@
 - Accounts behind an identity-aware proxy (ADR-017): `GIER_AUTH=cloudflare-access` verifies the Access token on every
   request and gives each person their own products, target prices, alerts, notifications, push devices, Telegram
   chats and store logins. Prices and history are shared; adding a product someone already follows offers to follow
-  it. `owners.json` hands the products of a single-user installation over to accounts.
+  it.
 - Daily consistent database copies in `<data>/backups` (`BACKUP_KEEP_DAYS`, default 7), safe for file backups.
 - Clean shutdown on SIGTERM/SIGINT: the scheduler finishes its run, open requests end and the database is closed
   within Docker's grace period, so `docker stop` and image updates no longer end in a forced kill.

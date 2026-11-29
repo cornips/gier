@@ -94,8 +94,7 @@ By default Gier has one user. Behind Cloudflare Access (or another authenticatin
 own products and notifications: set `GIER_AUTH=cloudflare-access` with `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`,
 and add people in Access. Gier then checks the token Access signs on every request. Prices are shared: when someone
 adds a product another person already follows, Gier offers to follow that one, with its history. Target prices,
-alerts, notifications, Telegram links and store logins stay personal. Moving from one user to accounts? Put an
-`owners.json` in the data folder to hand the existing products over; see
+alerts, notifications, Telegram links and store logins stay personal. See
 [ADR-017](docs/adr/0017-accounts-behind-an-identity-aware-proxy.md).
 
 ## Costs

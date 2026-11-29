@@ -81,11 +81,6 @@ same product should not make Gier read the same pages twice or keep two price hi
 
 - The database migration gives everything that existed to the one user (`default`). Nothing changes
   until `GIER_AUTH` is set.
-- An `owners.json` in the data folder hands the products over, once, at startup:
-  `{ "owners": { "email": [product id or exact name, …] }, "rest": "email" }`. A product can have
-  several owners; each gets a copy of its target price, notes and alerts. `rest` gets the products
-  nobody is named for, the store logins and the remaining notifications. Push devices register again.
-  The file is renamed to `owners.applied.json` afterwards and ignored when accounts are off.
 
 ## Consequences
 

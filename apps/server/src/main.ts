@@ -13,7 +13,6 @@ import { runDueChecks } from './services/checker';
 import { sendDigestIfDue } from './services/digest';
 import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/discovery';
 import { snapshotIfDue } from './services/backup';
-import { applyOwnersFile } from './services/owners';
 import { seedStores } from './services/stores';
 import { exitOnSignals, waitUntil } from './lib/shutdown';
 
@@ -34,16 +33,12 @@ if (added) console.log(`Seeded ${added} fixed stores`);
 // A restart ends every discovery that was still running.
 failInterruptedRuns(ctx);
 
-// ADR-017: who is signed in, and a one-time hand-over of existing products to accounts.
+// ADR-017: who is signed in.
 console.log(
   env.GIER_AUTH === 'none'
     ? 'Accounts: off (one user)'
     : `Accounts: on (${env.GIER_AUTH === 'cloudflare-access' ? 'Cloudflare Access' : `header ${env.GIER_AUTH_HEADER}`})`,
 );
-if (env.DATABASE_FILE !== ':memory:') {
-  const report = applyOwnersFile(ctx, join(dirname(env.DATABASE_FILE), 'owners.json'));
-  if (report) for (const line of report) console.log(`owners.json: ${line}`);
-}
 
 const app = createApp(ctx);
 const base = env.GIER_BASE_PATH;

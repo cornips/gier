@@ -121,7 +121,7 @@ const plans: Plan[] = [
   },
 ];
 
-// Demo data belongs to the single user; with accounts, hand it over with owners.json (ADR-017).
+// Demo data belongs to the single user (ADR-017).
 const userId = defaultUser({
   env,
   db,
