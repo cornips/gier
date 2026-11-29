@@ -1,0 +1,101 @@
+# Plugins
+
+Gier can load plugins: extra code that runs inside the server, next to Gier, without changing Gier
+itself. Examples are statistics for whoever runs an installation, a bridge to a home automation
+system, or a house rule about how much AI may be used. Gier works the same without plugins.
+
+A plugin runs with the same rights as Gier: it can read and write the database. Only install plugins
+you trust.
+
+## Where plugins live
+
+`GIER_PLUGINS_DIR` (default `./plugins`, which is `/app/plugins` in the Docker image) holds one folder
+per plugin. The folder name is the plugin's name: lowercase letters, digits and dashes.
+
+```
+plugins/
+  my-plugin/
+    index.js        # or index.mjs / index.ts; default export: setup function
+    public/         # optional: files the web app may load (served at <base>/plugins/my-plugin/)
+      app.js
+```
+
+A plugin that fails to load is skipped and logged; Gier starts anyway. In Docker, mount the folder or
+build an image `FROM ghcr.io/cornips/gier` that copies plugins into `/app/plugins`.
+
+## Setup function
+
+```js
+export default (gier) => {
+  // gier.name, gier.ctx (env, db, now), gier.hooks, gier.routes, gier.dataDir, gier.ui(), gier.log()
+};
+```
+
+Packages that Gier itself uses (`hono`, `drizzle-orm`, `zod`, `@gier/db`) can be imported; anything
+else must be bundled into the plugin.
+
+## Hooks
+
+Events tell a plugin what happened. Handlers run after the fact and cannot change it.
+
+| Event            | When                                                              |
+| ---------------- | ----------------------------------------------------------------- |
+| `user.created`   | Someone signed in for the first time                              |
+| `user.active`    | A signed-in person used the app (at most once an hour per person) |
+| `price.recorded` | A price was stored for a listing: a change or the daily heartbeat |
+| `ai.completed`   | An AI call finished and its cost was logged (ADR-009)             |
+
+Filters let a plugin adjust a value Gier is about to use.
+
+| Filter          | Value                                  | Used for                                                                    |
+| --------------- | -------------------------------------- | --------------------------------------------------------------------------- |
+| `ai.allow`      | `true`, or a reason code to decline    | Runs after Gier's own budget checks, before an AI call is made              |
+| `history.since` | A date, or `null` for the full history | The earliest price one person sees of a product (synchronous handlers only) |
+
+```js
+gier.hooks.on('price.recorded', (p) => gier.log(`listing ${p.listingId}: ${p.priceCents}`));
+gier.hooks.filter('ai.allow', (ok, { estimateEur }) => (estimateEur > 0.05 ? 'too_expensive' : ok));
+```
+
+A reason code from `ai.allow` reaches the app as the reason the AI step was skipped. Give it a text
+with `messages` (below), for example `reason.too_expensive`.
+
+A handler that throws is logged and skipped; it never breaks Gier.
+
+## Routes
+
+`gier.routes` is a [Hono](https://hono.dev) app mounted at `<base>/api/plugins/<name>`. Requests
+pass Gier's sign-in first, so `c.get('user')` is the person asking. Checking who may do what is up to
+the plugin.
+
+```js
+gier.routes.get('/hello', (c) => c.json({ hello: c.get('user').email }));
+```
+
+## Screens
+
+A plugin can add items to the main menu and render their screens itself:
+
+```js
+gier.ui((user) => ({
+  nav: [{ path: 'overview', label: { en: 'Overview', nl: 'Overzicht' }, icon: 'chart' }],
+  entry: 'app.js', // in public/
+  messages: { en: { 'reason.too_expensive': 'Too expensive for this installation' } },
+}));
+```
+
+Return `null` to show nothing to that person. Icons: `puzzle`, `wallet`, `chart`, `shield`, `gift`,
+`settings`.
+
+The app opens a menu item at `/x/<name>/<path>` and loads `entry` as an ES module:
+
+```js
+export function mount(element, { api, path, lang, navigate }) {
+  element.textContent = `Hello from ${api}, screen ${path}`;
+  return () => {}; // optional clean-up
+}
+```
+
+`api` is the plugin's route prefix, `navigate('other')` opens another screen of the plugin. The CSS
+variables of the app (`--card`, `--border`, `--muted-foreground` and so on) are available for a look
+that matches.

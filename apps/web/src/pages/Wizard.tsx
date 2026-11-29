@@ -440,7 +440,11 @@ function ProductStep({
           <Sparkles className="size-3.5" aria-hidden />
           {p.source === 'ai'
             ? t('wizard.recognisedAi', { cost: euroPrecise(p.costEur) })
-            : t('wizard.recognisedRules', { reason: t(`reason.${p.aiUnavailable ?? 'error'}`) })}
+            : t('wizard.recognisedRules', {
+                reason: t(`reason.${p.aiUnavailable ?? 'error'}`, {
+                  defaultValue: t('reason.declined'),
+                }),
+              })}
         </p>
       </div>
 

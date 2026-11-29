@@ -148,6 +148,15 @@ export interface Me {
   accounts: boolean;
 }
 
+/** What a plugin adds to the app for the signed-in person (docs/plugins.md). */
+export interface PluginInfo {
+  name: string;
+  nav: { path: string; label: Record<string, string>; icon: string }[];
+  /** URL of the ES module that renders the plugin's screens; null = no screens. */
+  entry: string | null;
+  messages: Record<string, Record<string, string>>;
+}
+
 export interface DiscoveryCandidate {
   url: string;
   storeName: string;

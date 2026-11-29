@@ -9,17 +9,19 @@ import {
   type Fingerprint,
 } from '@gier/core';
 import { aiCalls, products } from '@gier/db';
-import type { Ctx } from '../context';
+import { hooksOf, type Ctx } from '../context';
 import { eurPerUsd } from './fx';
 import { languageName, type Language } from '../i18n';
 import { currentUserId } from './users';
 
 export type AiPurpose = 'fingerprint' | 'match' | 'extract' | 'advice';
 
+/** Why an AI call did not run. A plugin that declines a call (docs/plugins.md) gives its own code. */
+export type AiReason =
+  'no_key' | 'tier_none' | 'product_cap' | 'global_cap' | 'too_long' | (string & {});
+
 export class AiUnavailable extends Error {
-  constructor(
-    public readonly reason: 'no_key' | 'tier_none' | 'product_cap' | 'global_cap' | 'too_long',
-  ) {
+  constructor(public readonly reason: AiReason) {
     super(`AI unavailable: ${reason}`);
   }
 }
@@ -101,6 +103,13 @@ export async function callClaude(
     estimate,
   );
   if (!decision.allowed) throw new AiUnavailable(decision.reason);
+  const allowed = await hooksOf(ctx).apply('ai.allow', true, {
+    userId: currentUserId(),
+    productId: o.productId,
+    purpose: o.purpose,
+    estimateEur: estimate,
+  });
+  if (allowed !== true) throw new AiUnavailable(allowed || 'declined');
 
   const res = await ctx.http('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -146,6 +155,13 @@ export async function callClaude(
     })
     .returning({ id: aiCalls.id })
     .all();
+  void hooksOf(ctx).emit('ai.completed', {
+    callId: row!.id,
+    userId: currentUserId(),
+    productId: o.productId,
+    purpose: o.purpose,
+    costEur,
+  });
   // Replies can start with thinking blocks: pick text blocks by type.
   const text = data.content
     .filter((c) => c.type === 'text')

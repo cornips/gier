@@ -13,6 +13,7 @@ const NotificationsPage = lazy(() => import('./pages/Notifications'));
 const CostsPage = lazy(() => import('./pages/Costs'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const WelcomePage = lazy(() => import('./pages/Welcome'));
+const PluginPage = lazy(() => import('./pages/Plugin'));
 
 /**
  * Product detail opens as a dialog over the page you came from (background location) and as a
@@ -38,6 +39,7 @@ export function App() {
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="costs" element={<CostsPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="x/:plugin/*" element={<PluginPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

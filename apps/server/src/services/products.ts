@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import {
   bestPromotion,
   DAY,
@@ -30,7 +30,7 @@ import {
   type Store,
   type Watch,
 } from '@gier/db';
-import type { Ctx } from '../context';
+import { hooksOf, type Ctx } from '../context';
 import { watchOf } from './users';
 
 export const toPricePoint = (r: PricePointRow): PricePoint => ({
@@ -98,6 +98,15 @@ export const visiblePoints = (viewer: number | null) =>
     ? isNull(pricePoints.userId)
     : or(isNull(pricePoints.userId), eq(pricePoints.userId, viewer));
 
+/**
+ * Earliest price one person sees of a product; null = the whole history. A plugin can narrow it
+ * through the `history.since` filter (docs/plugins.md); without plugins it is always null.
+ */
+export function historySince(ctx: Ctx, viewer: number | null, productId: number): Date | null {
+  if (viewer == null) return null;
+  return hooksOf(ctx).applySync('history.since', null, { userId: viewer, productId });
+}
+
 /** Price history per active listing, as `viewer` sees it (null = public prices only). */
 export function loadSeries(ctx: Ctx, product: Product, viewer: number | null): ListingSeries[] {
   const rows = ctx.db
@@ -106,6 +115,7 @@ export function loadSeries(ctx: Ctx, product: Product, viewer: number | null): L
     .innerJoin(stores, eq(listings.storeId, stores.id))
     .where(and(eq(listings.productId, product.id), eq(listings.active, true)))
     .all();
+  const since = historySince(ctx, viewer, product.id);
   return rows.map(({ listing, store }) => {
     const filter = {
       marketplace: store.category === 'marketplace',
@@ -114,7 +124,13 @@ export function loadSeries(ctx: Ctx, product: Product, viewer: number | null): L
     const rows = ctx.db
       .select()
       .from(pricePoints)
-      .where(and(eq(pricePoints.listingId, listing.id), visiblePoints(viewer)))
+      .where(
+        and(
+          eq(pricePoints.listingId, listing.id),
+          visiblePoints(viewer),
+          since ? gte(pricePoints.observedAt, since) : undefined,
+        ),
+      )
       .orderBy(asc(pricePoints.observedAt))
       .all();
     // Once someone reads a store with their own login, that is their price there; the public price

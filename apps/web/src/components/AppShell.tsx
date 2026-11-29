@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Bell, Coins, Menu, Settings, Store } from 'lucide-react';
+import { Bell, Coins, Menu, Settings, Store, type LucideIcon } from 'lucide-react';
 import { AppInfo, FeedbackDialog } from './AppInfo';
 import { ErrorBoundary } from './ErrorBoundary';
 import { InstallBanner } from './InstallBanner';
@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from './ui
 import { api } from '@/lib/api';
 import { useMediaQuery, WIDE } from '@/lib/media';
 import { cn } from '@/lib/utils';
+import { PLUGIN_ICONS, pluginLabel, pluginPath, usePlugins } from '@/lib/plugins';
 
 const NAV = [
   { to: '/stores', key: 'stores', icon: Store },
@@ -22,12 +23,31 @@ const NAV = [
   { to: '/settings', key: 'settings', icon: Settings },
 ] as const;
 
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+}
+
 const Notifications = lazy(() =>
   import('@/pages/Notifications').then((m) => ({ default: m.Notifications })),
 );
 
 export function AppShell() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const plugins = usePlugins();
+  // Plugin screens sit before Settings, which stays last.
+  const nav: NavItem[] = [
+    ...NAV.filter((n) => n.key !== 'settings').map((n) => ({ ...n, label: t(`nav.${n.key}`) })),
+    ...plugins.flatMap((p) =>
+      p.nav.map((n) => ({
+        to: pluginPath(p.name, n.path),
+        label: pluginLabel(n.label, i18n.language),
+        icon: PLUGIN_ICONS[n.icon] ?? PLUGIN_ICONS.puzzle!,
+      })),
+    ),
+    { to: '/settings', label: t('nav.settings'), icon: Settings },
+  ];
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -128,11 +148,11 @@ export function AppShell() {
             aria-label={t('common.mainMenu')}
             className="ml-auto hidden items-center gap-1 md:flex"
           >
-            {NAV.map(({ to, key, icon: Icon }) => (
+            {nav.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
-                title={t(`nav.${key}`)}
+                title={label}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground lg:px-3',
@@ -142,7 +162,7 @@ export function AppShell() {
               >
                 <Icon className="size-4" aria-hidden />
                 {/* Icons only until there is room for the labels next to the search bar. */}
-                <span className="sr-only lg:not-sr-only">{t(`nav.${key}`)}</span>
+                <span className="sr-only lg:not-sr-only">{label}</span>
               </NavLink>
             ))}
             {wide && bell}
@@ -162,8 +182,8 @@ export function AppShell() {
                   </SheetTitle>
                 </SheetHeader>
                 <nav aria-label={t('common.mainMenu')} className="grid gap-1 px-4">
-                  {[{ to: '/', key: 'products', icon: Store }, ...NAV].map(
-                    ({ to, key, icon: Icon }) => (
+                  {[{ to: '/', label: t('nav.products'), icon: Store }, ...nav].map(
+                    ({ to, label, icon: Icon }) => (
                       <NavLink
                         key={to}
                         to={to}
@@ -177,7 +197,7 @@ export function AppShell() {
                         }
                       >
                         <Icon className="size-4" aria-hidden />
-                        {t(`nav.${key}`)}
+                        {label}
                       </NavLink>
                     ),
                   )}

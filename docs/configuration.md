@@ -34,3 +34,4 @@ With accounts (`GIER_AUTH`), ntfy, Home Assistant and the own Telegram bot belon
 | "Send feedback" to a Notion database                               | `NOTION_TOKEN`, `NOTION_FEEDBACK_DATABASE_ID`, `GIER_INSTANCE_NAME`       |
 | Daily database copy for your backups                               | `BACKUP_KEEP_DAYS`                                                        |
 | Address used in notification links, and a base path behind a proxy | `GIER_PUBLIC_URL`, `GIER_BASE_PATH`                                       |
+| Plugins ([plugins.md](plugins.md))                                 | `GIER_PLUGINS_DIR`                                                        |

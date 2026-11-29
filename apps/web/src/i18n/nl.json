@@ -446,7 +446,8 @@
     "recent": "Advies is minder dan 12 uur oud",
     "no_prices": "Nog geen prijzen",
     "not_found": "Niet gevonden",
-    "error": "Fout"
+    "error": "Fout",
+    "declined": "Nu niet beschikbaar"
   },
   "install": {
     "title": "Installeer Gier als app",
@@ -509,5 +510,9 @@
     "save": "Opslaan",
     "saved": "Prijs opgeslagen",
     "label": "zelf ingevuld"
+  },
+  "plugin": {
+    "failed": "Dit onderdeel van Gier kon niet worden geladen. Probeer het later opnieuw.",
+    "missing": "Deze pagina bestaat niet (meer)."
   }
 }

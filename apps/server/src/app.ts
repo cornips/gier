@@ -33,7 +33,8 @@ import {
   watches,
   type User,
 } from '@gier/db';
-import type { Ctx } from './context';
+import { hooksOf, type Ctx } from './context';
+import type { LoadedPlugin } from './plugins/loader';
 import { generateAdvice } from './services/advice';
 import { AiUnavailable, proposeFingerprint } from './services/ai';
 import { proxyImage, referenceImage } from './services/images';
@@ -61,7 +62,7 @@ import {
   sendFeedback,
 } from './services/feedback';
 import { APP_VERSION } from './version';
-import { listProducts, productDetail, visiblePoints } from './services/products';
+import { historySince, listProducts, productDetail, visiblePoints } from './services/products';
 import { webSearch } from './services/search';
 import { ensureStore } from './services/stores';
 import { forgetSession, sessionOf } from './services/store-sessions';
@@ -124,10 +125,14 @@ const idParam = (v: string) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-export function createApp(ctx: Ctx) {
+const ACTIVE_EVERY_MS = 3600_000;
+const NAV_ICONS = new Set(['puzzle', 'wallet', 'chart', 'shield', 'gift', 'settings']);
+
+export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
   const base = ctx.env.GIER_BASE_PATH;
   const app = new Hono();
   const api = new Hono<AppEnv>();
+  const lastActive = new Map<number, number>();
   const me = (c: Context<AppEnv>) => c.get('user');
   /** The signed-in user's watch on the product in the URL; null = not theirs, answer 404. */
   const watched = (c: Context<AppEnv>) => {
@@ -160,8 +165,42 @@ export function createApp(ctx: Ctx) {
       return c.json({ error: 'access_denied', reason: who.reason }, 403);
     }
     c.set('user', who.user);
+    const seen = lastActive.get(who.user.id) ?? 0;
+    const now = ctx.now();
+    if (now.getTime() - seen >= ACTIVE_EVERY_MS) {
+      lastActive.set(who.user.id, now.getTime());
+      void hooksOf(ctx).emit('user.active', { userId: who.user.id, at: now });
+    }
     await asUser(who.user.id, next);
   });
+
+  /** What plugins add to the web app for this person (docs/plugins.md). */
+  api.get('/plugins', (c) => {
+    const user = me(c);
+    const list = plugins.flatMap((p) => {
+      let ui = null;
+      try {
+        ui = p.ui?.(user) ?? null;
+      } catch (e) {
+        console.warn(`Plugin ${p.name} failed to describe its screens`, e);
+      }
+      if (!ui) return [];
+      return [
+        {
+          name: p.name,
+          nav: (ui.nav ?? []).map((n) => ({
+            path: n.path.replace(/^\/+/, ''),
+            label: n.label,
+            icon: n.icon && NAV_ICONS.has(n.icon) ? n.icon : 'puzzle',
+          })),
+          entry: ui.entry && p.publicDir ? `${base}/plugins/${p.name}/${ui.entry}` : null,
+          messages: ui.messages ?? {},
+        },
+      ];
+    });
+    return c.json(list);
+  });
+  for (const p of plugins) api.route(`/plugins/${p.name}`, p.routes);
 
   /** Who is signed in, for Settings. */
   api.get('/me', (c) =>
@@ -484,6 +523,7 @@ export function createApp(ctx: Ctx) {
   api.get('/products/:id/export.csv', (c) => {
     const id = watched(c)?.productId;
     if (!id) return notFound(c);
+    const since = historySince(ctx, me(c).id, id);
     const rows = ctx.db
       .select({
         at: pricePoints.observedAt,
@@ -499,7 +539,13 @@ export function createApp(ctx: Ctx) {
       .from(pricePoints)
       .innerJoin(listings, eq(pricePoints.listingId, listings.id))
       .innerJoin(stores, eq(listings.storeId, stores.id))
-      .where(and(eq(listings.productId, id), visiblePoints(me(c).id)))
+      .where(
+        and(
+          eq(listings.productId, id),
+          visiblePoints(me(c).id),
+          since ? gte(pricePoints.observedAt, since) : undefined,
+        ),
+      )
       .orderBy(pricePoints.observedAt)
       .all();
     const esc = (v: unknown) => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`);
@@ -1169,6 +1215,17 @@ export function createApp(ctx: Ctx) {
   );
 
   app.route(`${base}/api`, api);
+
+  // Files a plugin serves to the web app (its screens), from its public folder.
+  for (const p of plugins) {
+    if (!p.publicDir) continue;
+    const prefix = `${base}/plugins/${p.name}`;
+    app.use(
+      `${prefix}/*`,
+      serveStatic({ root: p.publicDir, rewriteRequestPath: (path) => path.slice(prefix.length) }),
+    );
+    app.get(`${prefix}/*`, (c) => c.text('Not found', 404));
+  }
 
   // The PWA: static files under the base path, SPA fallback to index.html.
   const dist = resolve(process.cwd(), ctx.env.WEB_DIST);

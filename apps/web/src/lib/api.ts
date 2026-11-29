@@ -7,6 +7,7 @@ import type {
   Handoff,
   Health,
   Me,
+  PluginInfo,
   NotificationRow,
   ProductDetail,
   ProductSummary,
@@ -94,6 +95,7 @@ export interface CreateProductInput {
 export const api = {
   health: () => request<Health>('/health'),
   me: () => request<Me>('/me'),
+  plugins: () => request<PluginInfo[]>('/plugins'),
   sendFeedback: (body: {
     kind: 'bug' | 'idea' | 'question' | 'other';
     message: string;

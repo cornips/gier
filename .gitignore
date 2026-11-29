@@ -17,3 +17,6 @@ dev-dist/
 # Local relay deployment config (copy of apps/relay/wrangler.example.toml)
 apps/relay/wrangler.toml
 .wrangler/
+
+# Local plugins for development (GIER_PLUGINS_DIR, docs/plugins.md)
+apps/server/plugins/

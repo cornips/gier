@@ -134,7 +134,8 @@ function ProductView({
   const advice = useMutation({
     mutationFn: () => api.advice(p.id),
     onSuccess: (r) => {
-      if (r.status === 'skipped') toast.info(t(`reason.${r.reason}`, { defaultValue: r.reason }));
+      if (r.status === 'skipped')
+        toast.info(t(`reason.${r.reason}`, { defaultValue: t('reason.declined') }));
       refresh();
     },
   });

@@ -83,6 +83,8 @@ const schema = z.object({
   NOTION_FEEDBACK_DATABASE_ID: optional,
   /** Name of this installation in feedback rows; defaults to the host of GIER_PUBLIC_URL. */
   GIER_INSTANCE_NAME: optional,
+  /** Folder with plugins, one subfolder each (docs/plugins.md). Missing folder = no plugins. */
+  GIER_PLUGINS_DIR: z.string().default('./plugins'),
   /** Commit the image was built from (set by the Docker build). */
   GIER_COMMIT: optional,
 });

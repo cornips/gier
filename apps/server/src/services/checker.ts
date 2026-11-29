@@ -21,7 +21,7 @@ import {
   type Store,
   type StoreSession,
 } from '@gier/db';
-import type { Ctx } from '../context';
+import { hooksOf, type Ctx } from '../context';
 import { evaluateAlerts } from './alerts';
 import { cookieHeader, renderHtml, type StoredCookie } from './browser-run';
 import { notify, notifyWatchers } from './notify';
@@ -128,12 +128,22 @@ export function recordObservation(
 ): 'changed' | 'unchanged' {
   const last = lastObservation(ctx, listing.id, userId);
   const now = ctx.now();
+  const recorded = (changed: boolean) =>
+    void hooksOf(ctx).emit('price.recorded', {
+      listingId: listing.id,
+      productId: listing.productId,
+      userId,
+      priceCents: offer.priceCents!,
+      changed,
+      at: now,
+    });
   if (last && sameObservation(last, offer)) {
     if (now.getTime() - last.observedAt.getTime() >= DAY) {
       ctx.db
         .insert(pricePoints)
         .values({ ...rowFrom(listing, offer, now), userId, isHeartbeat: true })
         .run();
+      recorded(false);
     }
     return 'unchanged';
   }
@@ -141,6 +151,7 @@ export function recordObservation(
     .insert(pricePoints)
     .values({ ...rowFrom(listing, offer, now), userId })
     .run();
+  recorded(true);
   return 'changed';
 }
 

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { and, eq, isNull } from 'drizzle-orm';
 import { users, watches, type User, type Watch } from '@gier/db';
-import type { Ctx } from '../context';
+import { hooksOf, type Ctx } from '../context';
 
 /** Subject of the one user of an installation without accounts (ADR-017). */
 export const DEFAULT_SUBJECT = 'default';
@@ -17,12 +17,14 @@ export function ensureUser(ctx: Ctx, subject: string, email: string | null): Use
   const key = subject.trim().toLowerCase();
   const known = ctx.db.select().from(users).where(eq(users.subject, key)).get();
   if (known) return known;
-  return ctx.db
+  const user = ctx.db
     .insert(users)
     .values({ subject: key, email: email?.trim().toLowerCase() ?? null })
     .onConflictDoUpdate({ target: users.subject, set: { subject: key } })
     .returning()
     .get();
+  void hooksOf(ctx).emit('user.created', { userId: user.id, email: user.email });
+  return user;
 }
 
 export function userById(ctx: Ctx, id: number): User | null {

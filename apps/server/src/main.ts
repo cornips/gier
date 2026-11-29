@@ -15,6 +15,8 @@ import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/di
 import { snapshotIfDue } from './services/backup';
 import { seedStores } from './services/stores';
 import { exitOnSignals, waitUntil } from './lib/shutdown';
+import { Hooks } from './plugins/hooks';
+import { loadPlugins } from './plugins/loader';
 
 const env = loadEnv();
 const secrets = ensureLocalSecrets(env);
@@ -26,7 +28,10 @@ const ctx: Ctx = {
   fetcher: new Fetcher({ userAgent: env.USER_AGENT }),
   http: fetch,
   now: () => new Date(),
+  hooks: new Hooks(),
 };
+// Plugins first: they may listen to what happens during start-up (docs/plugins.md).
+const plugins = await loadPlugins(ctx);
 
 const added = seedStores(ctx);
 if (added) console.log(`Seeded ${added} fixed stores`);
@@ -40,7 +45,7 @@ console.log(
     : `Accounts: on (${env.GIER_AUTH === 'cloudflare-access' ? 'Cloudflare Access' : `header ${env.GIER_AUTH_HEADER}`})`,
 );
 
-const app = createApp(ctx);
+const app = createApp(ctx, plugins);
 const base = env.GIER_BASE_PATH;
 const server = serve(
   {
