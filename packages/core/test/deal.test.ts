@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, productVerdict, runChecks, type PricePoint } from '../src';
+import { DAY, lowestSeries, productVerdict, runChecks, type PricePoint } from '../src';
 
 const now = new Date('2026-11-27T12:00:00Z');
 const daysAgo = (d: number) => new Date(now.getTime() - d * DAY);
@@ -141,9 +141,50 @@ describe('productVerdict', () => {
     );
     expect(v).toMatchObject({ currentStore: 'Coolblue', currentLowest: 34900 });
   });
-  it('needs 30 days of history', () => {
-    expect(productVerdict([{ storeName: 'x', points: [p(5, 10)] }], now).label).toBe(
-      'insufficient_history',
+  it('says nothing with one price and nothing to compare it with', () => {
+    expect(productVerdict([{ storeName: 'x', points: [p(5, 10)] }], now)).toMatchObject({
+      label: 'insufficient_history',
+      provisional: false,
+    });
+  });
+  it('gives a cautious first verdict from the other shops before 30 days', () => {
+    // Kruidvat 1+1 makes €4 per item while the others ask €7.50–€12.48.
+    const v = productVerdict(
+      [
+        { storeName: 'Kruidvat', points: [p(3, 4)] },
+        { storeName: '123inkt', points: [p(3, 7.5)] },
+        { storeName: 'bol', points: [p(3, 12.48)] },
+      ],
+      now,
     );
+    expect(v).toMatchObject({ label: 'good', provisional: true, currentStore: 'Kruidvat' });
+  });
+  it('calls a price that rose in the first weeks expensive, cautiously', () => {
+    const v = productVerdict([{ storeName: 'x', points: [p(20, 10), p(2, 12)] }], now);
+    expect(v).toMatchObject({ label: 'expensive', provisional: true });
+  });
+  it('never calls a short history a topdeal, and drops the caution after 30 days', () => {
+    const short = productVerdict([{ storeName: 'x', points: [p(20, 12), p(2, 9)] }], now);
+    expect(short).toMatchObject({ label: 'good', provisional: true });
+    expect(productVerdict(listings, now).provisional).toBe(false);
+  });
+});
+
+describe('lowest series', () => {
+  it('includes a price from the last hours, not only whole days', () => {
+    const from = new Date('2026-11-21T10:00:00Z');
+    const now = new Date('2026-11-29T15:00:00Z');
+    const s = lowestSeries(
+      [
+        { storeName: 'bol', points: [{ at: from, priceCents: 865, inStock: true }] },
+        {
+          storeName: 'Kruidvat',
+          points: [{ at: new Date('2026-11-29T14:00:00Z'), priceCents: 400, inStock: true }],
+        },
+      ],
+      from,
+      now,
+    );
+    expect(s.at(-1)).toEqual({ at: now, priceCents: 400 });
   });
 });

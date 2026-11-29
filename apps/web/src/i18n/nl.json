@@ -48,7 +48,14 @@
     "good": "Goede prijs",
     "normal": "Normaal",
     "expensive": "Duur",
-    "insufficient_history": "Nog te weinig historie"
+    "insufficient_history": "Nog niets om mee te vergelijken",
+    "provisional": {
+      "good": "Voorzichtig positief",
+      "normal": "Voorzichtig: normaal",
+      "expensive": "Voorzichtig: aan de dure kant",
+      "topdeal": "Voorzichtig positief"
+    },
+    "provisionalHint": "Eerste indruk: vergeleken met andere winkels en de eerste dagen. Na 30 dagen volgt een oordeel op de prijsgeschiedenis."
   },
   "detail": {
     "trackedSince": "Gevolgd sinds {{date}}",
@@ -104,8 +111,9 @@
       "all": "Alles"
     },
     "seller": "verkocht door {{name}}, niet door de winkel zelf",
-    "blockedHint": "Deze winkel staat automatisch uitlezen niet toe. Check de prijs zelf via Naar winkel.",
-    "noPriceYet": "Nog geen prijs"
+    "blockedHint": "Deze winkel blokkeert automatisch lezen. Kijk zelf via Naar winkel en vul de prijs in, dan telt hij mee.",
+    "noPriceYet": "Nog geen prijs",
+    "chartTooShort": "Nog te weinig prijsgeschiedenis voor een grafiek"
   },
   "finding": {
     "raised_before_sale": "Eerst verhoogd: vlak voor de actie was het {{before}}, nu {{now}}.",
@@ -234,7 +242,7 @@
     "products": "Producten",
     "health": "Gezondheid",
     "extraction": "Uitlezen via",
-    "login": "Inloggen",
+    "login": "Login vereist",
     "loginNeeded": "Login nodig",
     "loggedIn": "Ingelogd",
     "loginHelp": "Log in bij de winkel in het venster hieronder en tik daarna op “Ik ben ingelogd”. Gier bewaart alleen de sessie, versleuteld, nooit je wachtwoord.",
@@ -278,7 +286,10 @@
       "login_url_outside_store": "De inlogpagina moet op de eigen website van de winkel staan."
     },
     "loginPageEdit": "Wijzig de pagina waar het inloggen begint",
-    "loyaltyCard": "Ik heb de klantenkaart van deze winkel"
+    "loyaltyCard": "Ik heb de klantenkaart van deze winkel",
+    "card": "Klantenkaart",
+    "filter": "Filter",
+    "searchPlaceholder": "Zoek winkel…"
   },
   "notifications": {
     "title": "Meldingen",
@@ -296,10 +307,10 @@
     }
   },
   "costs": {
-    "title": "Kosten · {{month}}",
+    "title": "Kosten",
     "intro": "Geen vaste kosten. Alleen AI-tokens en eventuele fallback-zoekopdrachten, per product bijgehouden.",
-    "total": "AI deze maand",
-    "brave": "Brave (fallback)",
+    "total": "AI-kosten",
+    "brave": "Brave Search (reserve)",
     "cap": "Plafond",
     "rules": "Regels",
     "ruleAdvice": "Koopadvies automatisch zolang een advies gemiddeld minder dan {{max}} kost.",
@@ -308,12 +319,25 @@
     "product": "Product",
     "calls": "Aanroepen",
     "tokens": "Tokens in / uit",
-    "month": "Deze maand",
-    "mode": "Koopadvies",
-    "none": "Deze maand nog geen AI-kosten.",
+    "none": "Geen AI-kosten in deze maand.",
     "general": "Algemeen (herkennen)",
     "generalShared": "Algemeen en producten van anderen",
-    "mine": "Jouw verzoeken: {{amount}}"
+    "mine": "Jouw verzoeken: {{amount}}",
+    "ofBudget": "van {{cap}} maandbudget",
+    "monthCol": "Deze maand",
+    "monthColPast": "{{month}}",
+    "totalCol": "Totaal",
+    "prev": "Vorige maand",
+    "next": "Volgende maand",
+    "budgetLeft": "budget {{cap}}",
+    "details": "Details",
+    "adviceCalls": "waarvan koopadvies",
+    "tier": "Budget",
+    "adviceMode": "Koopadvies",
+    "openProduct": "Naar product",
+    "detailsFor": "Kosten van {{product}}",
+    "monthCost": "Kosten {{month}}",
+    "totalCost": "Totaal sinds toevoegen"
   },
   "settings": {
     "title": "Instellingen",
@@ -333,20 +357,20 @@
     "system": "Systeem",
     "language": "Taal",
     "about": "Over Gier",
-    "notice": "Based on Gier by Martijn Cornips — Apache-2.0",
+    "notice": "Gier by Martijn Cornips — Apache-2.0",
     "auto": "Automatisch",
     "languageHint": "Vertalingen zijn welkom via <gh>GitHub</gh>",
     "pushNoKey": "Geen VAPID-sleutel op de server.",
     "pushDenied": "Toestemming geweigerd.",
     "services": {
-      "searxng": "Zelf gehost, gratis. Hoofdbron voor zoeken (SEARXNG_URL).",
-      "brave": "Fallback, per zoekopdracht, binnen het maandplafond (BRAVE_API_KEY).",
-      "ai": "Herkennen, twijfelgevallen en koopadvies (ANTHROPIC_API_KEY).",
-      "browserRun": "JavaScript-winkels en inloggen (CLOUDFLARE_ACCOUNT_ID + _API_TOKEN).",
-      "push": "VAPID-sleutels maakt Gier zelf aan bij de eerste start (secrets.json).",
-      "telegram": "Fallback als push niet kan (TELEGRAM_BOT_TOKEN + _CHAT_ID).",
-      "ntfy": "Zelf gehoste pushdienst (NTFY_URL).",
-      "homeAssistant": "Webhook voor automatiseringen (HOME_ASSISTANT_WEBHOOK_URL)."
+      "searxng": "Zelf gehoste zoekmachine, gratis. De belangrijkste bron om winkels te vinden.",
+      "brave": "Reservezoekmachine. Kost per zoekopdracht, nooit boven het maandplafond.",
+      "ai": "Herkent producten, beslist bij twijfel en schrijft koopadvies.",
+      "browserRun": "Leest winkels die JavaScript nodig hebben en regelt inloggen bij winkels.",
+      "push": "Meldingen in de browser of de geïnstalleerde app.",
+      "telegram": "Meldingen via Telegram als push niet kan.",
+      "ntfy": "Zelf gehoste pushdienst.",
+      "homeAssistant": "Webhook voor je eigen automatiseringen."
     },
     "interface": "Interface",
     "telegram": {
@@ -364,7 +388,8 @@
     },
     "signedInAs": "Ingelogd als {{email}}",
     "digest": "Weekoverzicht",
-    "digestHint": "Elke zondag om 10:00 een samenvatting van je producten. Alleen voor jou; anderen kiezen zelf."
+    "digestHint": "Elke zondag om 10:00 een samenvatting van je producten. Alleen voor jou; anderen kiezen zelf.",
+    "configHelp": "Hoe je dit instelt"
   },
   "welcome": {
     "title": "Gier speurt verder als jij stopt.",
@@ -469,5 +494,20 @@
     "version": "Versie {{version}}",
     "refreshHint": "Tik om de app volledig opnieuw van de server te laden",
     "update": "update"
+  },
+  "manualPrice": {
+    "open": "Prijs zelf invullen",
+    "title": "Prijs bij {{store}}",
+    "hint": "Deze winkel blokkeert Gier. Vul in wat je zelf in de winkel ziet; Gier neemt het mee in de prijsgeschiedenis en het deal-oordeel tot hij de pagina weer kan lezen.",
+    "price": "Prijs",
+    "promotion": "Actie (optioneel)",
+    "promotionPlaceholder": "bijv. 1+1 gratis of 2e halve prijs",
+    "promotionHint": "Zoals de winkel hem noemt: 1+1 gratis, 2e halve prijs, 3 voor 2, 2 voor € 10.",
+    "promoPreview": "Bij {{count}} stuks: {{price}} per stuk",
+    "promoUnclear": "Deze actie herkent Gier niet. Schrijf hem zoals '1+1 gratis' of '2 voor € 10'.",
+    "inStock": "Op voorraad",
+    "save": "Opslaan",
+    "saved": "Prijs opgeslagen",
+    "label": "zelf ingevuld"
   }
 }

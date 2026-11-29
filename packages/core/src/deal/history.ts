@@ -15,6 +15,8 @@ export interface PricePoint {
   dealLabel?: string | null;
   /** Multi-buy promotions shown with this price. */
   promotions?: Promotion[] | null;
+  /** Typed in by a user (the shop blocks Gier), not read from the page. */
+  manual?: boolean;
   /** On unit points: the promotion that set this price per item, if any. */
   appliedPromotion?: Promotion | null;
 }

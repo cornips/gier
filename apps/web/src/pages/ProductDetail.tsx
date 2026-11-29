@@ -194,7 +194,7 @@ function ProductView({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <LabelBadge label={p.label} />
+            <LabelBadge label={p.label} provisional={p.labelProvisional} />
             <Delta value={p.deltaPct} />
           </div>
           <h1 className="mt-1 font-display text-xl leading-tight font-extrabold tracking-tight text-balance sm:text-2xl md:text-3xl">
@@ -360,7 +360,7 @@ function ProductView({
             )}
             <p className="mt-3 border-t pt-3 text-sm">
               <span className="text-muted-foreground">{t('detail.verdict')}: </span>
-              <LabelBadge label={p.label} />
+              <LabelBadge label={p.label} provisional={p.labelProvisional} />
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               {t('detail.adviceMode.' + p.adviceMode)} · {t(`wizard.tier.${p.aiBudgetTier}`)}

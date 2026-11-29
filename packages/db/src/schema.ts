@@ -171,6 +171,10 @@ export const pricePoints = sqliteTable(
     /** Multi-buy promotions shown with this price (1+1 gratis, 2e halve prijs, …). */
     promotions: text('promotions', { mode: 'json' }).$type<Promotion[]>(),
     isHeartbeat: integer('is_heartbeat', { mode: 'boolean' }).notNull().default(false),
+    /** Typed in by a user because the shop blocks Gier; counts like any other observation. */
+    source: text('source', { enum: ['read', 'manual'] })
+      .notNull()
+      .default('read'),
     /** Read with this user's store login: only they see it. Null = public price, seen by everyone. */
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
   },

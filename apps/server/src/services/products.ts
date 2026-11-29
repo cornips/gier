@@ -43,6 +43,7 @@ export const toPricePoint = (r: PricePointRow): PricePoint => ({
   claimedDiscountPct: r.claimedDiscountPct,
   dealLabel: r.dealLabel,
   promotions: r.promotions ?? null,
+  manual: r.source === 'manual',
 });
 
 export interface ListingSeries {
@@ -171,6 +172,8 @@ export interface ListingView {
   regularUnitCents: number | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** The current price was typed in by a user, not read by Gier. */
+  manualPrice: boolean;
   findings: Finding[];
 }
 
@@ -225,6 +228,7 @@ export function listingViews(series: ListingSeries[], now: Date): ListingView[] 
         regularUnitCents: regularUnit(s, current),
         lastCheckedAt: s.listing.lastCheckedAt?.toISOString() ?? null,
         lastError: s.listing.lastError,
+        manualPrice: Boolean(current?.manual),
         findings,
       };
     })
@@ -284,6 +288,7 @@ export function productSummary(ctx: Ctx, product: Product, viewer: number | null
     startCents: start,
     deltaPct: start && verdict.currentLowest ? percentChange(start, verdict.currentLowest) : null,
     label: verdict.label,
+    labelProvisional: verdict.provisional,
     allTimeLow: verdict.allTimeLow,
     fakeDiscounts: views.filter((v) => isFakeDiscount(v.findings)).length,
     sparkline: sparkline(lowest, new Date(first), now),

@@ -26,7 +26,7 @@ export function adviceSummary(detail: NonNullable<ReturnType<typeof publicDetail
     `Tracked since: ${detail.trackedSince.slice(0, 10)} (${detail.verdict.trackedDays} days)`,
     `Lowest price now: ${f(detail.lowestCents)} at ${detail.lowestStore ?? 'unknown'}`,
     `Lowest 30 days: ${f(detail.verdict.low30)}; median 90 days: ${f(detail.verdict.median90)}; all-time low: ${f(detail.verdict.allTimeLow)}`,
-    `Deal label: ${detail.verdict.label}`,
+    `Deal label: ${detail.verdict.label}${detail.verdict.provisional ? ' (provisional: under 30 days of history, compared with other shops)' : ''}`,
     `Recent changes: ${
       detail.changes
         .slice(0, 8)

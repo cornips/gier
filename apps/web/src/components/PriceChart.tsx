@@ -111,7 +111,7 @@ export function PriceChart({
       </ToggleGroup>
       {data.length < 2 ? (
         <p className="grid h-56 place-items-center rounded-xl bg-secondary/60 text-sm text-muted-foreground">
-          {t('label.insufficient_history')}
+          {t('detail.chartTooShort')}
         </p>
       ) : (
         <ChartContainer

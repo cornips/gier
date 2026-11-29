@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, ExternalLink, Info, Truck } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Info, PencilLine, Truck } from 'lucide-react';
 import type { ListingView } from '@/lib/types';
 import { euro, relative } from '@/lib/format';
 import { findingText, isWarning } from '@/lib/findings';
+import { ManualPriceDialog } from './ManualPriceDialog';
 import { PromoLine } from './PromoLine';
 import { Switch } from './ui/switch';
 import { cn } from '@/lib/utils';
@@ -16,6 +18,10 @@ function errorText(t: TFunction, code: string): string {
   const key = `wizard.unreadReason.${code}`;
   return t(key, { defaultValue: code });
 }
+
+/** The shop refuses Gier (bot wall, 403/429): the user can type the price in instead. */
+const BLOCKED = (code: string | null) =>
+  code === 'blocked' || code === 'http_403' || code === 'http_429';
 
 const TRUST_DOT = { trusted: 'bg-prey', doubt: 'bg-amber-400', blocked: 'bg-destructive' } as const;
 
@@ -35,6 +41,7 @@ export function ListingRow({
   const info = l.findings.filter((f) => !isWarning(f));
   // Without any observation, stock and shipping are unknown: do not show defaults.
   const observed = l.priceCents != null;
+  const [manualOpen, setManualOpen] = useState(false);
   return (
     <li
       className={cn(
@@ -76,7 +83,7 @@ export function ListingRow({
               <span className="text-rise-foreground">{errorText(t, l.lastError)}</span>
             )}
           </p>
-          {l.lastError === 'blocked' && !observed && (
+          {BLOCKED(l.lastError) && !observed && (
             <p className="mt-1 text-xs text-muted-foreground">{t('detail.blockedHint')}</p>
           )}
         </div>
@@ -87,6 +94,9 @@ export function ListingRow({
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">{t('detail.noPriceYet')}</p>
+          )}
+          {l.manualPrice && (
+            <p className="text-xs text-muted-foreground">{t('manualPrice.label')}</p>
           )}
           {(l.packCount > 1 || compareUnit === 'per100' || l.promotion) &&
             l.unitPriceCents != null && (
@@ -136,6 +146,15 @@ export function ListingRow({
         >
           {t('detail.open')} <ExternalLink className="size-3.5" aria-hidden />
         </a>
+        {BLOCKED(l.lastError) && (
+          <button
+            type="button"
+            onClick={() => setManualOpen(true)}
+            className="inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
+          >
+            <PencilLine className="size-3.5" aria-hidden /> {t('manualPrice.open')}
+          </button>
+        )}
         {onToggle && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             {t('common.on')}
@@ -147,6 +166,9 @@ export function ListingRow({
           </label>
         )}
       </div>
+      {BLOCKED(l.lastError) && (
+        <ManualPriceDialog listing={l} open={manualOpen} onOpenChange={setManualOpen} />
+      )}
     </li>
   );
 }

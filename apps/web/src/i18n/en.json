@@ -48,7 +48,14 @@
     "good": "Good price",
     "normal": "Normal",
     "expensive": "Expensive",
-    "insufficient_history": "Not enough history yet"
+    "insufficient_history": "Nothing to compare with yet",
+    "provisional": {
+      "good": "Cautiously good",
+      "normal": "Cautiously: normal",
+      "expensive": "Cautiously: on the pricey side",
+      "topdeal": "Cautiously good"
+    },
+    "provisionalHint": "First impression: compared with other shops and the first days. After 30 days the verdict is based on the price history."
   },
   "detail": {
     "trackedSince": "Tracked since {{date}}",
@@ -104,8 +111,9 @@
       "all": "All"
     },
     "seller": "sold by {{name}}, not by the store itself",
-    "blockedHint": "This store does not allow automatic price checks. Check the price yourself with Go to store.",
-    "noPriceYet": "No price yet"
+    "blockedHint": "This shop does not allow automatic reading. Check it yourself via Open store and enter the price, so it counts.",
+    "noPriceYet": "No price yet",
+    "chartTooShort": "Not enough price history for a chart yet"
   },
   "finding": {
     "raised_before_sale": "Raised first: just before the sale it was {{before}}, now {{now}}.",
@@ -234,7 +242,7 @@
     "products": "Products",
     "health": "Health",
     "extraction": "Read via",
-    "login": "Log in",
+    "login": "Login required",
     "loginNeeded": "Login needed",
     "loggedIn": "Logged in",
     "loginHelp": "Log in to the store in the window below, then tap “I'm logged in”. Gier only keeps the session, encrypted, never your password.",
@@ -278,7 +286,10 @@
       "login_url_outside_store": "The login page must be on the store's own website."
     },
     "loginPageEdit": "Change the page where the login starts",
-    "loyaltyCard": "I have this store's loyalty card"
+    "loyaltyCard": "I have this store's loyalty card",
+    "card": "Loyalty card",
+    "filter": "Filter",
+    "searchPlaceholder": "Search stores…"
   },
   "notifications": {
     "title": "Notifications",
@@ -296,10 +307,10 @@
     }
   },
   "costs": {
-    "title": "Costs · {{month}}",
+    "title": "Costs",
     "intro": "No fixed costs. Only AI tokens and occasional fallback searches, tracked per product.",
-    "total": "AI this month",
-    "brave": "Brave (fallback)",
+    "total": "AI costs",
+    "brave": "Brave Search (backup)",
     "cap": "Cap",
     "rules": "Rules",
     "ruleAdvice": "Buying advice runs automatically while it costs less than {{max}} on average.",
@@ -308,12 +319,25 @@
     "product": "Product",
     "calls": "Calls",
     "tokens": "Tokens in / out",
-    "month": "This month",
-    "mode": "Advice",
-    "none": "No AI costs yet this month.",
+    "none": "No AI costs in this month.",
     "general": "General (recognition)",
     "generalShared": "General and other people’s products",
-    "mine": "Your requests: {{amount}}"
+    "mine": "Your requests: {{amount}}",
+    "ofBudget": "of {{cap}} monthly budget",
+    "monthCol": "This month",
+    "monthColPast": "{{month}}",
+    "totalCol": "Total",
+    "prev": "Previous month",
+    "next": "Next month",
+    "budgetLeft": "budget {{cap}}",
+    "details": "Details",
+    "adviceCalls": "of which buying advice",
+    "tier": "Budget",
+    "adviceMode": "Buying advice",
+    "openProduct": "Open product",
+    "detailsFor": "Costs of {{product}}",
+    "monthCost": "Costs {{month}}",
+    "totalCost": "Total since added"
   },
   "settings": {
     "title": "Settings",
@@ -333,20 +357,20 @@
     "system": "System",
     "language": "Language",
     "about": "About Gier",
-    "notice": "Based on Gier by Martijn Cornips — Apache-2.0",
+    "notice": "Gier by Martijn Cornips — Apache-2.0",
     "auto": "Automatic",
     "languageHint": "Translations are welcome via <gh>GitHub</gh>",
     "pushNoKey": "No VAPID key on the server.",
     "pushDenied": "Permission denied.",
     "services": {
-      "searxng": "Self-hosted and free. Main search source (SEARXNG_URL).",
-      "brave": "Fallback, per query, within the monthly cap (BRAVE_API_KEY).",
-      "ai": "Recognition, doubtful matches and buying advice (ANTHROPIC_API_KEY).",
-      "browserRun": "JavaScript shops and logging in (CLOUDFLARE_ACCOUNT_ID + _API_TOKEN).",
-      "push": "Gier creates the VAPID keys itself on first start (secrets.json).",
-      "telegram": "Fallback when push is not possible (TELEGRAM_BOT_TOKEN + _CHAT_ID).",
-      "ntfy": "Self-hosted push service (NTFY_URL).",
-      "homeAssistant": "Webhook for automations (HOME_ASSISTANT_WEBHOOK_URL)."
+      "searxng": "Self-hosted search engine, free. The main source for finding shops.",
+      "brave": "Backup search engine. Paid per search, never above the monthly cap.",
+      "ai": "Recognises products, settles doubtful matches and writes buying advice.",
+      "browserRun": "Reads shops that need JavaScript and handles logging in to shops.",
+      "push": "Notifications in the browser or the installed app.",
+      "telegram": "Notifications through Telegram when push is not available.",
+      "ntfy": "Self-hosted push service.",
+      "homeAssistant": "Webhook for your own automations."
     },
     "interface": "Interface",
     "telegram": {
@@ -364,7 +388,8 @@
     },
     "signedInAs": "Signed in as {{email}}",
     "digest": "Weekly digest",
-    "digestHint": "Every Sunday at 10:00, a summary of your products. Only for you; others decide for themselves."
+    "digestHint": "Every Sunday at 10:00, a summary of your products. Only for you; others decide for themselves.",
+    "configHelp": "How to set this up"
   },
   "welcome": {
     "title": "Gier keeps searching when you stop.",
@@ -469,5 +494,20 @@
     "version": "Version {{version}}",
     "refreshHint": "Tap to reload the app completely from the server",
     "update": "update"
+  },
+  "manualPrice": {
+    "open": "Enter price yourself",
+    "title": "Price at {{store}}",
+    "hint": "This shop blocks Gier. Enter what you see in the shop yourself; Gier uses it in the price history and the deal verdict until it can read the page again.",
+    "price": "Price",
+    "promotion": "Deal (optional)",
+    "promotionPlaceholder": "e.g. buy 1 get 1 free (1+1 gratis)",
+    "promotionHint": "As the shop puts it: 1+1 gratis, 2e halve prijs, 3 voor 2, 2 voor € 10.",
+    "promoPreview": "For {{count}} items: {{price}} each",
+    "promoUnclear": "Gier does not recognise this deal. Write it like '1+1 gratis' or '2 voor € 10'.",
+    "inStock": "In stock",
+    "save": "Save",
+    "saved": "Price saved",
+    "label": "entered by you"
   }
 }

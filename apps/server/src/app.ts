@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { and, desc, eq, gte, isNull, like, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, like, lt, sql } from 'drizzle-orm';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
   recordExclusion,
   TIER_CAP_EUR,
   AUTO_ADVICE_MAX_EUR,
+  parsePromotion,
   type Fingerprint,
 } from '@gier/core';
 import {
@@ -34,7 +35,7 @@ import {
 } from '@gier/db';
 import type { Ctx } from './context';
 import { generateAdvice } from './services/advice';
-import { AiUnavailable, proposeFingerprint, spentThisMonthEur } from './services/ai';
+import { AiUnavailable, proposeFingerprint } from './services/ai';
 import { proxyImage, referenceImage } from './services/images';
 import { createDefaultAlerts } from './services/alerts';
 import {
@@ -61,7 +62,7 @@ import {
 } from './services/feedback';
 import { APP_VERSION } from './version';
 import { listProducts, productDetail, visiblePoints } from './services/products';
-import { braveSpentThisMonth, webSearch } from './services/search';
+import { webSearch } from './services/search';
 import { ensureStore } from './services/stores';
 import { forgetSession, sessionOf } from './services/store-sessions';
 import { identify, type Identity } from './services/identity';
@@ -573,6 +574,38 @@ export function createApp(ctx: Ctx) {
     return c.json(ctx.db.select().from(alerts).where(mine).all());
   });
 
+  /**
+   * A price (and deal) typed in by the user for a shop that blocks Gier. It is stored like a price
+   * Gier read, so it shows in the history and counts in the deal verdict until Gier can read again.
+   */
+  api.post('/listings/:id/manual-price', async (c) => {
+    const id = idParam(c.req.param('id'));
+    if (!id) return notFound(c);
+    const body = z
+      .object({
+        priceCents: z.number().int().positive().max(100_000_000),
+        promotion: z.string().trim().max(120).nullish(),
+        inStock: z.boolean().default(true),
+      })
+      .parse(await c.req.json());
+    const listing = ctx.db.select().from(listings).where(eq(listings.id, id)).get();
+    if (!listing || !watchOf(ctx, me(c).id, listing.productId)) return notFound(c);
+    const promotion = body.promotion ? parsePromotion(body.promotion) : null;
+    if (body.promotion && !promotion) return c.json({ error: 'promotion_not_understood' }, 400);
+    ctx.db
+      .insert(pricePoints)
+      .values({
+        listingId: listing.id,
+        observedAt: ctx.now(),
+        priceCents: body.priceCents,
+        inStock: body.inStock,
+        promotions: promotion ? [promotion] : null,
+        source: 'manual',
+      })
+      .run();
+    return c.json(productDetail(ctx, listing.productId, me(c).id));
+  });
+
   api.patch('/listings/:id', async (c) => {
     const id = idParam(c.req.param('id'));
     if (!id) return c.json({ error: 'not_found' }, 404);
@@ -1007,8 +1040,17 @@ export function createApp(ctx: Ctx) {
   });
 
   // Costs (ADR-009)
+  /**
+   * AI and search costs for one month (?month=YYYY-MM, default this month), per product with its
+   * all-time total, plus the months that have costs so the app can page through them.
+   */
   api.get('/costs', (c) => {
-    const from = monthStart(ctx.now());
+    const now = ctx.now();
+    const current = monthStart(now);
+    const asked = /^\d{4}-\d{2}$/.test(c.req.query('month') ?? '') ? c.req.query('month')! : null;
+    const from = asked ? new Date(`${asked}-01T00:00:00Z`) : current;
+    const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
+    const inMonth = and(gte(aiCalls.createdAt, from), lt(aiCalls.createdAt, to));
     const perProduct = ctx.db
       .select({
         productId: aiCalls.productId,
@@ -1023,9 +1065,17 @@ export function createApp(ctx: Ctx) {
       })
       .from(aiCalls)
       .leftJoin(products, eq(aiCalls.productId, products.id))
-      .where(gte(aiCalls.createdAt, from))
+      .where(inMonth)
       .groupBy(aiCalls.productId)
       .all();
+    const allTime = new Map(
+      ctx.db
+        .select({ productId: aiCalls.productId, eur: sql<number>`sum(${aiCalls.costEur})` })
+        .from(aiCalls)
+        .groupBy(aiCalls.productId)
+        .all()
+        .map((r) => [r.productId, r.eur]),
+    );
     // The AI budget is shared (ADR-017). Products you do not follow are summed up without names.
     const mine = new Set(
       ctx.db
@@ -1035,8 +1085,13 @@ export function createApp(ctx: Ctx) {
         .all()
         .map((r) => r.productId),
     );
-    const own = perProduct.filter((r) => r.productId != null && mine.has(r.productId));
-    const others = perProduct.filter((r) => !own.includes(r));
+    const own = perProduct
+      .filter((r) => r.productId != null && mine.has(r.productId))
+      .map((r) => ({ ...r, totalEur: allTime.get(r.productId) ?? r.eur }));
+    const others = perProduct.filter((r) => !(r.productId != null && mine.has(r.productId)));
+    const othersTotal = [...allTime.entries()]
+      .filter(([id]) => !(id != null && mine.has(id)))
+      .reduce((n, [, eur]) => n + eur, 0);
     const othersRow = others.length
       ? {
           productId: null,
@@ -1048,14 +1103,22 @@ export function createApp(ctx: Ctx) {
           inputTokens: others.reduce((n, r) => n + r.inputTokens, 0),
           outputTokens: others.reduce((n, r) => n + r.outputTokens, 0),
           eur: others.reduce((n, r) => n + r.eur, 0),
+          totalEur: othersTotal,
         }
       : null;
+    const aiEur =
+      ctx.db
+        .select({ t: sql<number>`coalesce(sum(${aiCalls.costEur}), 0)` })
+        .from(aiCalls)
+        .where(inMonth)
+        .get()?.t ?? 0;
     const mineEur =
       ctx.db
         .select({ t: sql<number>`coalesce(sum(${aiCalls.costEur}), 0)` })
         .from(aiCalls)
-        .where(and(gte(aiCalls.createdAt, from), eq(aiCalls.userId, me(c).id)))
+        .where(and(inMonth, eq(aiCalls.userId, me(c).id)))
         .get()?.t ?? 0;
+    const searchesInMonth = and(gte(searchUsage.createdAt, from), lt(searchUsage.createdAt, to));
     const searches = ctx.db
       .select({
         provider: searchUsage.provider,
@@ -1063,16 +1126,34 @@ export function createApp(ctx: Ctx) {
         usd: sql<number>`sum(${searchUsage.costUsd})`,
       })
       .from(searchUsage)
-      .where(gte(searchUsage.createdAt, from))
+      .where(searchesInMonth)
       .groupBy(searchUsage.provider)
       .all();
+    const braveUsd = searches.find((s) => s.provider === 'brave')?.usd ?? 0;
+    // Months with costs, oldest first, up to this month.
+    const firstAt = ctx.db
+      .select({ t: sql<number | null>`min(${aiCalls.createdAt})` })
+      .from(aiCalls)
+      .get()?.t;
+    const months: string[] = [];
+    const first = firstAt ? monthStart(new Date(firstAt)) : current;
+    for (
+      let d = first;
+      d <= current;
+      d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))
+    )
+      months.push(d.toISOString().slice(0, 7));
     return c.json({
       month: from.toISOString().slice(0, 7),
+      current: from.getTime() === current.getTime(),
+      months,
       accounts: multiUser(ctx),
-      aiEur: spentThisMonthEur(ctx),
+      aiEur,
       mineEur,
-      braveUsd: braveSpentThisMonth(ctx),
-      perProduct: othersRow ? [...own, othersRow] : own,
+      /** Only shown when the Brave Search API is set up, or when it cost something that month. */
+      brave: Boolean(ctx.env.BRAVE_API_KEY) || braveUsd > 0,
+      braveUsd,
+      perProduct: (othersRow ? [...own, othersRow] : own).sort((a, b) => b.eur - a.eur),
       searches,
       rules: {
         autoAdviceMaxEur: AUTO_ADVICE_MAX_EUR,

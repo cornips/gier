@@ -146,6 +146,10 @@ export const api = {
     id: number,
     rules: Pick<AlertRule, 'kind' | 'thresholdCents' | 'percent' | 'active'>[],
   ) => request<AlertRule[]>(`/products/${id}/alerts`, { method: 'PUT', json: rules }),
+  manualPrice: (
+    id: number,
+    body: { priceCents: number; promotion?: string | null; inStock: boolean },
+  ) => request<ProductDetail>(`/listings/${id}/manual-price`, { method: 'POST', json: body }),
   setListingActive: (id: number, active: boolean) =>
     request<{ ok: true }>(`/listings/${id}`, { method: 'PATCH', json: { active } }),
   /** Marks a deal Gier read for this listing as wrong (or undoes that); see promotionKey(). */
@@ -193,7 +197,7 @@ export const api = {
     request<{ url: string; expiresAt: string }>('/telegram/link', { method: 'POST' }),
   telegramUnlink: (id: string) =>
     request<{ ok: true }>(`/telegram/links/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  costs: () => request<Costs>('/costs'),
+  costs: (month?: string) => request<Costs>(`/costs${month ? `?month=${month}` : ''}`),
   digest: () => request<{ enabled: boolean }>('/settings/digest'),
   setDigest: (enabled: boolean) =>
     request<{ enabled: boolean }>('/settings/digest', { method: 'PUT', json: { enabled } }),

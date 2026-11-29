@@ -20,7 +20,21 @@ export interface ProductVerdict {
   median90: Cents | null;
   allTimeLow: Cents | null;
   trackedDays: number;
+  /**
+   * Fewer than 30 days of history: the label is a first impression from the other shops and the few
+   * days seen so far ("voorzichtig positief"), not yet a verdict on the price history.
+   */
+  provisional: boolean;
 }
+
+/** Days of history before the label stops being provisional. */
+export const FULL_VERDICT_DAYS = 30;
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
 
 export interface ListingSeries {
   storeName: string;
@@ -39,7 +53,12 @@ const effective = (price: Cents, l: ListingSeries) =>
 export function lowestSeries(listings: ListingSeries[], from: Date, to: Date): PricePoint[] {
   const out: PricePoint[] = [];
   let prev: Cents | null = null;
-  for (let t = from.getTime(); t <= to.getTime(); t += DAY) {
+  // Daily steps, plus `to` itself: otherwise a price from the last hours (a fresh read or one the
+  // user entered) only shows up a day later, while "lowest now" already uses it.
+  const times: number[] = [];
+  for (let t = from.getTime(); t <= to.getTime(); t += DAY) times.push(t);
+  if (times.at(-1) !== to.getTime()) times.push(to.getTime());
+  for (const t of times) {
     let low: Cents | null = null;
     let lowEff = Infinity;
     for (const l of listings) {
@@ -82,13 +101,36 @@ export function productVerdict(listings: ListingSeries[], now: Date): ProductVer
   const atl = allTimeLow(series);
 
   let label: DealLabel = 'insufficient_history';
-  if (currentLowest !== null && days >= 30 && median90 !== null && atl !== null) {
+  let provisional = false;
+  if (currentLowest !== null && days >= FULL_VERDICT_DAYS && median90 !== null && atl !== null) {
     if (currentLowest <= atl) label = 'topdeal';
     else if (currentLowest < median90) label = 'good';
     else if (currentLowest > median90 * 1.05) label = 'expensive';
     else label = 'normal';
+  } else if (currentLowest !== null) {
+    // A first impression: compare with what the other shops ask now and with the days seen so far.
+    const prices = listings
+      .map((l) => pointAt(l.points, now))
+      .filter((p): p is PricePoint => Boolean(p && p.inStock !== false))
+      .map(payPrice);
+    const seen = series.map((p) => p.priceCents);
+    const comparable = prices.length >= 2 || days >= 7;
+    if (comparable) {
+      provisional = true;
+      const shops = prices.length >= 2 ? median(prices) : null;
+      const sofar = median(seen.length ? seen : [currentLowest]);
+      const lowestSoFar = Math.min(...seen, currentLowest);
+      if (
+        (shops !== null && currentLowest < shops * 0.95) ||
+        (days >= 7 && currentLowest <= lowestSoFar && currentLowest < sofar)
+      )
+        label = 'good';
+      else if (currentLowest > sofar * 1.05) label = 'expensive';
+      else label = 'normal';
+    }
   }
   return {
+    provisional,
     label,
     currentLowest,
     currentStore,

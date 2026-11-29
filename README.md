@@ -80,7 +80,8 @@ cp .env.example .env    # optional: add the keys you use; secrets are generated 
 docker compose up -d    # pulls ghcr.io/cornips/gier and starts it with its own SearXNG
 ```
 
-Gier then listens on `http://localhost:8787`. Serving it below a path behind a reverse proxy? Set `GIER_BASE_PATH`
+Gier then listens on `http://localhost:8787`. Which variable switches on which feature is in
+[docs/configuration.md](docs/configuration.md). Serving it below a path behind a reverse proxy? Set `GIER_BASE_PATH`
 (for example `/gier`); the same image works either way. Gier has no login of its own, so put an authenticating
 reverse proxy in front if you expose it. Data lives in the `gier-data` volume as a single SQLite file plus
 `secrets.json`. Gier writes a consistent copy of the database to `backups/` in that folder every day (kept 7 days,

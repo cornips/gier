@@ -36,6 +36,13 @@
       "when": 1795947661462,
       "tag": "0004_digest_preference",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795950469374,
+      "tag": "0005_manual_price",
+      "breakpoints": true
     }
   ]
 }

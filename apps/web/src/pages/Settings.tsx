@@ -45,10 +45,25 @@ function Feature({ on, label, hint }: { on: boolean; label: string; hint: string
   );
 }
 
+/** Self-hosters set these up on the server; the variables are in the docs, not in the app. */
+function ConfigHelp() {
+  const { t } = useTranslation();
+  return (
+    <a
+      href="https://github.com/cornips/gier/blob/main/docs/configuration.md"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mt-2 inline-block text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+    >
+      {t('settings.configHelp')}
+    </a>
+  );
+}
+
 const SERVICES: { key: keyof Health['features']; label: string }[] = [
   { key: 'searxng', label: 'SearXNG' },
   { key: 'brave', label: 'Brave Search API' },
-  { key: 'ai', label: 'AI (Anthropic)' },
+  { key: 'ai', label: 'AI' },
   { key: 'browserRun', label: 'Cloudflare Browser Run' },
 ];
 
@@ -151,6 +166,7 @@ export default function SettingsPage() {
             ))}
         </ul>
         <p className="mt-2 text-xs text-muted-foreground">{t('notifications.quiet')}</p>
+        <ConfigHelp />
       </section>
 
       <section className="rounded-2xl border bg-card p-5" aria-labelledby="h-sources">
@@ -168,6 +184,7 @@ export default function SettingsPage() {
               />
             ))}
         </ul>
+        <ConfigHelp />
       </section>
 
       <section className="rounded-2xl border bg-card p-5" aria-labelledby="h-interface">

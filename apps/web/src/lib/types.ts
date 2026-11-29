@@ -53,6 +53,8 @@ export interface ProductSummary {
   startCents: number | null;
   deltaPct: number | null;
   label: DealLabel;
+  /** Under 30 days of history: a cautious first impression. */
+  labelProvisional?: boolean;
   allTimeLow: number | null;
   fakeDiscounts: number;
   sparkline: number[];
@@ -84,6 +86,8 @@ export interface ListingView {
   regularUnitCents: number | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** The current price was typed in by a user (the shop blocks Gier). */
+  manualPrice?: boolean;
   findings: Finding[];
 }
 
@@ -219,6 +223,12 @@ export interface NotificationRow {
 
 export interface Costs {
   month: string;
+  /** The month shown is the current one (budgets apply). */
+  current: boolean;
+  /** Months with costs, oldest first, up to this month (YYYY-MM). */
+  months: string[];
+  /** Brave Search API is set up (or cost something that month). */
+  brave: boolean;
   /** With accounts the budget is shared; other people's products are one row without names. */
   accounts?: boolean;
   aiEur: number;
@@ -235,6 +245,8 @@ export interface Costs {
     inputTokens: number;
     outputTokens: number;
     eur: number;
+    /** Since the product was added. */
+    totalEur: number;
   }[];
   searches: { provider: string; n: number; usd: number }[];
   rules: {

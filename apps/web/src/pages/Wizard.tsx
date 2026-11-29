@@ -913,7 +913,10 @@ function BudgetStep({ productId }: { productId: number }) {
           })),
       );
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      // This step loaded the product before the target and alerts were saved; without a refresh the
+      // product page would show (and on save, write back) the old, empty target.
+      await qc.invalidateQueries({ queryKey: ['product', productId] });
       void qc.invalidateQueries({ queryKey: ['products'] });
       void navigate(`/p/${productId}`, { replace: true });
     },

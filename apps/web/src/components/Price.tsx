@@ -12,17 +12,32 @@ const LABEL_STYLE: Record<DealLabel, string> = {
   insufficient_history: 'border-dashed text-muted-foreground',
 };
 
-export function LabelBadge({ label, className }: { label: DealLabel; className?: string }) {
+/**
+ * The deal label. A provisional one (under 30 days of history) reads "Voorzichtig positief" and the
+ * like, with a dashed border, so it is never mistaken for a verdict on the full price history.
+ */
+export function LabelBadge({
+  label,
+  provisional,
+  className,
+}: {
+  label: DealLabel;
+  provisional?: boolean;
+  className?: string;
+}) {
   const { t } = useTranslation();
+  const cautious = provisional && label !== 'insufficient_history';
   return (
     <span
       className={cn(
         'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
         LABEL_STYLE[label],
+        cautious && 'border-dashed border-foreground/30',
         className,
       )}
+      title={cautious ? t('label.provisionalHint') : undefined}
     >
-      {t(`label.${label}`)}
+      {cautious ? t(`label.provisional.${label}`) : t(`label.${label}`)}
     </span>
   );
 }

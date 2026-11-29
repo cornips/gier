@@ -15,6 +15,7 @@ import {
   Loader2,
   Plus,
   Send,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { StoreRow, Trust } from '@/lib/types';
@@ -34,13 +35,15 @@ import { ErrorState, PageSpinner } from '@/components/States';
 import { cn } from '@/lib/utils';
 import { STORES_REVIEWED } from './Welcome';
 
-type Filter = 'all' | 'fixed' | 'learned' | 'doubt' | 'blocked';
+type Filter = 'all' | 'fixed' | 'learned' | 'doubt' | 'blocked' | 'card' | 'login';
 const FILTERS: Record<Filter, (s: StoreRow) => boolean> = {
   all: () => true,
   fixed: (s) => s.isFixed,
   learned: (s) => s.origin === 'learned' && s.trust === 'trusted',
   doubt: (s) => s.trust === 'doubt',
   blocked: (s) => s.trust === 'blocked',
+  card: (s) => Boolean(s.rules?.loyaltyCard),
+  login: (s) => s.requiresLogin,
 };
 const TRUST_STYLE: Record<Trust, string> = {
   trusted: 'bg-prey/50',
@@ -59,6 +62,7 @@ export default function StoresPage() {
   const qc = useQueryClient();
   const stores = useQuery({ queryKey: ['stores'], queryFn: api.stores });
   const [filter, setFilter] = useState<Filter>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [q, setQ] = useState('');
   const [login, setLogin] = useState<StoreRow | null>(null);
   const [adding, setAdding] = useState(false);
@@ -136,45 +140,69 @@ export default function StoresPage() {
           </Link>
         </Button>
       )}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">
-            {t('stores.title')}
-          </h1>
-          <p className="mt-1 max-w-2xl text-muted-foreground">{t('stores.intro')}</p>
-        </div>
-        <Button onClick={() => setAdding(true)}>
-          <Plus /> {t('stores.add')}
-        </Button>
+      <header className="min-w-0">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight">{t('stores.title')}</h1>
+        <p className="mt-1 max-w-2xl text-muted-foreground">{t('stores.intro')}</p>
       </header>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Filter" className="flex flex-wrap gap-2">
-          {(Object.keys(FILTERS) as Filter[]).map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-              className={cn(
-                'rounded-full border px-3.5 py-1.5 text-sm font-medium',
-                filter === f ? 'border-foreground bg-foreground text-background' : 'bg-card',
-              )}
-            >
-              {t(`stores.${f}`)}{' '}
-              <span className="text-xs tabular opacity-70">
-                {stores.data.filter(FILTERS[f]).length}
-              </span>
-            </button>
-          ))}
+      {/* One row: search, the filter toggle and adding a store; the filters fold out below. */}
+      <div className="grid min-w-0 gap-3">
+        <div className="flex items-center gap-2">
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('stores.searchPlaceholder')}
+            aria-label={t('stores.filterLabel')}
+            className="min-w-0 flex-1 sm:max-w-xs"
+          />
+          <Button
+            variant={filter === 'all' ? 'outline' : 'default'}
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            aria-controls="store-filters"
+          >
+            <SlidersHorizontal />
+            {t('stores.filter')}
+            {filter !== 'all' && <span className="tabular text-xs">1</span>}
+          </Button>
+          <Button onClick={() => setAdding(true)} className="sm:ml-auto">
+            <Plus />
+            <span className="sr-only sm:not-sr-only">{t('stores.add')}</span>
+          </Button>
         </div>
-        <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Filter…"
-          aria-label={t('stores.filterLabel')}
-          className="w-full sm:ml-auto sm:w-48"
-        />
+        {filtersOpen && (
+          <div
+            id="store-filters"
+            role="group"
+            aria-label={t('stores.filter')}
+            className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+          >
+            {(Object.keys(FILTERS) as Filter[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={cn(
+                  'flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition',
+                  filter === f
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'bg-card hover:border-foreground/30',
+                )}
+              >
+                {t(`stores.${f}`)}
+                <span
+                  className={cn(
+                    'tabular text-xs',
+                    filter === f ? 'opacity-80' : 'text-muted-foreground',
+                  )}
+                >
+                  {stores.data.filter(FILTERS[f]).length}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Phones get a list; the table needs width. */}
