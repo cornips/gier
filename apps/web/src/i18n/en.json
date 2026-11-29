@@ -362,7 +362,9 @@
       "unlinked": "Telegram unlinked",
       "failed": "The Telegram service cannot be reached right now."
     },
-    "signedInAs": "Signed in as {{email}}"
+    "signedInAs": "Signed in as {{email}}",
+    "digest": "Weekly digest",
+    "digestHint": "Every Sunday at 10:00, a summary of your products. Only for you; others decide for themselves."
   },
   "welcome": {
     "title": "Gier keeps searching when you stop.",

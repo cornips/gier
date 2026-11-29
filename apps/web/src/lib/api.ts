@@ -194,6 +194,9 @@ export const api = {
   telegramUnlink: (id: string) =>
     request<{ ok: true }>(`/telegram/links/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   costs: () => request<Costs>('/costs'),
+  digest: () => request<{ enabled: boolean }>('/settings/digest'),
+  setDigest: (enabled: boolean) =>
+    request<{ enabled: boolean }>('/settings/digest', { method: 'PUT', json: { enabled } }),
   setLanguage: (language: string) =>
     request<{ language: string }>('/settings/language', { method: 'PUT', json: { language } }),
 };

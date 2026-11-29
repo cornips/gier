@@ -362,7 +362,9 @@
       "unlinked": "Telegram ontkoppeld",
       "failed": "De Telegram-dienst is nu niet bereikbaar."
     },
-    "signedInAs": "Ingelogd als {{email}}"
+    "signedInAs": "Ingelogd als {{email}}",
+    "digest": "Weekoverzicht",
+    "digestHint": "Elke zondag om 10:00 een samenvatting van je producten. Alleen voor jou; anderen kiezen zelf."
   },
   "welcome": {
     "title": "Gier speurt verder als jij stopt.",

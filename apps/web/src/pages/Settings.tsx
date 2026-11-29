@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Bell, Check, Minus } from 'lucide-react';
+import { Bell, CalendarDays, Check, Minus } from 'lucide-react';
 import { api } from '@/lib/api';
 import { currentSubscription, enablePush, isIos, isStandalone, pushSupported } from '@/lib/push';
 import { useTheme, type Theme } from '@/lib/theme';
 import type { Health } from '@/lib/types';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { LogoMark } from '@/components/Logo';
 import { TelegramLink } from '@/components/TelegramLink';
@@ -137,6 +138,7 @@ export default function SettingsPage() {
           </span>
         </div>
         <TelegramLink />
+        <DigestToggle />
         <ul className="mt-2">
           {f &&
             CHANNELS.map((c) => (
@@ -262,6 +264,37 @@ export default function SettingsPage() {
 
       {/* Alpha: feedback and the build version, only here. Tapping the version reloads everything. */}
       <AppInfo className="flex flex-row flex-wrap items-center gap-2" onFeedback={openFeedback} />
+    </div>
+  );
+}
+
+/** Weekly digest on Sunday, in the app and on the user's channels. Each user decides for themselves. */
+function DigestToggle() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const digest = useQuery({ queryKey: ['digest'], queryFn: api.digest });
+  const save = useMutation({
+    mutationFn: api.setDigest,
+    onSuccess: (d) => qc.setQueryData(['digest'], d),
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-secondary p-3">
+      <span>
+        <label htmlFor="digest" className="flex items-center gap-2 font-medium">
+          <CalendarDays className="size-4" aria-hidden /> {t('settings.digest')}
+        </label>
+        <span id="digest-hint" className="block text-xs text-muted-foreground">
+          {t('settings.digestHint')}
+        </span>
+      </span>
+      <Switch
+        id="digest"
+        aria-describedby="digest-hint"
+        checked={digest.data?.enabled ?? true}
+        disabled={!digest.data || save.isPending}
+        onCheckedChange={(v) => save.mutate(v)}
+      />
     </div>
   );
 }

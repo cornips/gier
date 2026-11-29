@@ -18,6 +18,8 @@ export const users = sqliteTable('users', {
   email: text('email'),
   /** Language the user sees in the app; notifications follow it. Null = installation default. */
   language: text('language', { enum: ['en', 'nl'] }),
+  /** Weekly digest on Sunday (F17); each user can turn it off. */
+  digestEnabled: integer('digest_enabled', { mode: 'boolean' }).notNull().default(true),
   digestSentAt: integer('digest_sent_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
 });

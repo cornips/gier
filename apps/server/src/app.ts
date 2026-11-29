@@ -28,6 +28,7 @@ import {
   searchUsage,
   storeSessions,
   stores,
+  users,
   watches,
   type User,
 } from '@gier/db';
@@ -923,6 +924,18 @@ export function createApp(ctx: Ctx) {
   });
   // The web app reports the language the user sees, so notifications follow it.
   api.get('/settings/language', (c) => c.json({ language: language(ctx, me(c).id) }));
+
+  /** Weekly digest on or off, per user. */
+  api.get('/settings/digest', (c) => c.json({ enabled: me(c).digestEnabled }));
+  api.put('/settings/digest', async (c) => {
+    const body = z.object({ enabled: z.boolean() }).parse(await c.req.json());
+    ctx.db
+      .update(users)
+      .set({ digestEnabled: body.enabled })
+      .where(eq(users.id, me(c).id))
+      .run();
+    return c.json({ enabled: body.enabled });
+  });
   api.put('/settings/language', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { language?: unknown };
     if (!isLanguage(body.language)) return c.json({ error: 'unsupported_language' }, 400);

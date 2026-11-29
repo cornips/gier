@@ -29,6 +29,7 @@ export async function sendDigestIfDue(ctx: Ctx): Promise<number> {
   const now = ctx.now();
   let sent = 0;
   for (const user of ctx.db.select().from(users).all()) {
+    if (!user.digestEnabled) continue;
     if (!digestDue(now, user.digestSentAt?.getTime() ?? null)) continue;
     if (await sendDigest(ctx, user.id)) {
       ctx.db.update(users).set({ digestSentAt: now }).where(eq(users.id, user.id)).run();
