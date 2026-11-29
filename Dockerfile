@@ -11,8 +11,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/relay-protocol/package.json packages/relay-protocol/
-COPY apps/relay/package.json apps/relay/
-# Only what the image needs; the relay (apps/relay) is deployed to Cloudflare separately.
+# Only what the image needs.
 RUN pnpm install --frozen-lockfile --filter "@gier/server..." --filter "@gier/web..."
 COPY . .
 ARG GIT_SHA=

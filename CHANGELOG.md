@@ -5,6 +5,8 @@
 - Plugins (`GIER_PLUGINS_DIR`, docs/plugins.md): extra code that hooks into events (new users, stored prices,
   finished AI calls) and filters (whether an AI call may run, how much price history someone sees), adds API routes
   and its own screens to the menu. Without plugins nothing changes.
+- The shared Telegram relay (ADR-016) is operated as a separate service; this repository keeps the open
+  protocol and the client (`packages/relay-protocol`).
 - Relay: notifications go through a send queue that keeps the bot within Telegram's rate limits
   (25 per second overall, one per second per chat), pauses after a 429 and retries temporary failures.
 - Monorepo with web (PWA), server (Hono + scheduler), core and db packages.

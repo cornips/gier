@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-24
 - Extends: ADR-011
+- Updated: 2026-11-29 — the relay is operated as a separate service; its code is no longer part of
+  this repository. The protocol and the client stay here.
 
 ## Context
 
@@ -18,7 +20,8 @@ holds the token can message every chat that ever started the bot.
 ### Relay
 
 - A small central service, **gier-relay**, holds the token of the shared bot. It is a Cloudflare
-  Worker with D1 (SQLite) in `apps/relay`, open source like the rest of Gier.
+  Worker with D1 (SQLite), run as a hosted service next to Gier. Installations talk to it through
+  the open protocol and client in `packages/relay-protocol`.
 - The bot token and every other secret exist only as Worker secrets, never in the repository or in an
   installation.
 - Telegram updates arrive through a webhook. The relay only accepts requests carrying the
