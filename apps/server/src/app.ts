@@ -127,6 +127,7 @@ const idParam = (v: string) => {
 
 const ACTIVE_EVERY_MS = 3600_000;
 const NAV_ICONS = new Set(['puzzle', 'wallet', 'chart', 'shield', 'gift', 'settings']);
+const SLOTS = new Set(['product.history']);
 
 export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
   const base = ctx.env.GIER_BASE_PATH;
@@ -194,6 +195,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
             icon: n.icon && NAV_ICONS.has(n.icon) ? n.icon : 'puzzle',
           })),
           entry: ui.entry && p.publicDir ? `${base}/plugins/${p.name}/${ui.entry}` : null,
+          slots: (ui.slots ?? []).filter((s) => SLOTS.has(s)),
           messages: ui.messages ?? {},
         },
       ];

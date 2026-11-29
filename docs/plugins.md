@@ -99,3 +99,25 @@ export function mount(element, { api, path, lang, navigate }) {
 `api` is the plugin's route prefix, `navigate('other')` opens another screen of the plugin. The CSS
 variables of the app (`--card`, `--border`, `--muted-foreground` and so on) are available for a look
 that matches.
+
+## Slots
+
+A plugin can also add a small piece to a place in the app. List the places under `slots` and export
+`mountSlot` from the same module:
+
+```js
+gier.ui(() => ({ entry: 'app.js', slots: ['product.history'] }));
+```
+
+```js
+export function mountSlot(element, { slot, api, lang, productId, refresh }) {
+  element.textContent = `Extra for product ${productId}`;
+  // call refresh() after changing something, so the app reloads what it shows
+}
+```
+
+| Slot              | Where                                     | Extra options |
+| ----------------- | ----------------------------------------- | ------------- |
+| `product.history` | Below the price history of a product page | `productId`   |
+
+Leave the element empty to show nothing.

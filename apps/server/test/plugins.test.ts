@@ -64,6 +64,7 @@ export default (gier) => {
   gier.ui((user) => ({
     nav: [{ path: '/overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'rocket' }],
     entry: 'app.js',
+    slots: ['product.history', 'nowhere'],
     messages: { en: { 'reason.no_credit': 'No credit left' } },
   }));
 };
@@ -94,6 +95,7 @@ describe('plugins', () => {
         name: 'demo',
         nav: [{ path: 'overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'puzzle' }],
         entry: '/gier/plugins/demo/app.js',
+        slots: ['product.history'],
         messages: { en: { 'reason.no_credit': 'No credit left' } },
       },
     ]);

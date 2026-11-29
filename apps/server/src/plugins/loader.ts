@@ -26,6 +26,11 @@ export interface PluginUi {
    * `mount(element, { api, path, lang, navigate })` and may return a function that cleans up.
    */
   entry?: string;
+  /**
+   * Places in the app where the plugin adds a piece of its own, rendered by `mountSlot` in `entry`.
+   * Known: "product.history" (below the price chart of a product).
+   */
+  slots?: string[];
   /** Extra translations per language, flat keys (e.g. "reason.no_credit"). */
   messages?: Record<string, Record<string, string>>;
 }

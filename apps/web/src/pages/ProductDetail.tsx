@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PluginSlot } from '@/components/PluginSlot';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
@@ -287,6 +288,7 @@ function ProductView({
                 </Suspense>
               </TabsContent>
             </Tabs>
+            <PluginSlot name="product.history" productId={p.id} onRefresh={refresh} />
           </section>
 
           <section aria-labelledby="h-stores" className="grid grid-cols-1 gap-3">

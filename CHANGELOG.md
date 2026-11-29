@@ -2,9 +2,12 @@
 
 ## 0.1.0 — unreleased
 
+- Telegram only through the shared bot @gierwatchbot, on by default and without a registration token
+  (`GIER_RELAY_URL=off` turns it off). The option for an own bot (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) is gone.
 - Plugins (`GIER_PLUGINS_DIR`, docs/plugins.md): extra code that hooks into events (new users, stored prices,
   finished AI calls) and filters (whether an AI call may run, how much price history someone sees), adds API routes
-  and its own screens to the menu. Without plugins nothing changes.
+  and its own screens to the menu, and pieces to fixed places (slots) such as below a product's price history. Without
+  plugins nothing changes.
 - The shared Telegram relay (ADR-016) is operated as a separate service; this repository keeps the open
   protocol and the client (`packages/relay-protocol`).
 - Relay: notifications go through a send queue that keeps the bot within Telegram's rate limits
