@@ -2,6 +2,8 @@
 
 ## 0.1.0 — unreleased
 
+- Relay: notifications go through a send queue that keeps the bot within Telegram's rate limits
+  (25 per second overall, one per second per chat), pauses after a 429 and retries temporary failures.
 - Monorepo with web (PWA), server (Hono + scheduler), core and db packages.
 - JSON-LD/microdata extraction with reference prices, claimed discounts and deal labels.
 - Product fingerprints, unit pricing, matching, exclusion learning and trust scoring.

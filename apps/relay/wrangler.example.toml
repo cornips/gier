@@ -26,6 +26,15 @@ database_name = "gier-relay"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
+# The send queue: one Durable Object per bot keeps Telegram's rate limits (SQLite storage, free plan).
+[[durable_objects.bindings]]
+name = "OUTBOX"
+class_name = "Outbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Outbox"]
+
 [triggers]
 # Retry feedback that could not reach Notion and clear expired codes and nonces.
 crons = ["*/15 * * * *"]

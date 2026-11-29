@@ -2,6 +2,10 @@ import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { generateKeyPair, signRequest, toBase64Url, type KeyPair } from '@gier/relay-protocol';
 import { createApp } from '../src/app';
+import { dataKeys } from '../src/keys';
+import { OutboxCore, type OutboxItem, type Sql } from '../src/outbox-core';
+import { Store } from '../src/store';
+import { Telegram } from '../src/telegram';
 import type { Bindings, Deps } from '../src/env';
 import type { TgUpdate } from '../src/telegram';
 
@@ -49,6 +53,21 @@ export function fakeD1() {
   return { d1: d1 as unknown as D1Database, sqlite: db };
 }
 
+/** SqlStorage-like wrapper over SQLite, for the outbox. */
+export function fakeSql(db = new Database(':memory:')): Sql {
+  return {
+    exec(query: string, ...bindings: unknown[]) {
+      const st = db.prepare(query);
+      if (st.reader) {
+        const rows = st.all(...bindings);
+        return { toArray: () => rows as never[] };
+      }
+      st.run(...bindings);
+      return { toArray: () => [] };
+    },
+  };
+}
+
 export interface Sent {
   method: string;
   body: Record<string, unknown>;
@@ -92,7 +111,23 @@ export function makeRelay(over: Partial<Bindings> = {}) {
     return new Response('not found', { status: 404 });
   }) as typeof fetch;
 
+  // The outbox Durable Object, run in-process: enqueue drains right away, moving the clock forward
+  // to wherever the outbox wants to run next, so tests see messages as soon as they are queued.
+  const outboxRef: { core?: OutboxCore } = {};
+  const outboxStub = {
+    async enqueue(items: OutboxItem[]) {
+      const n = outboxRef.core!.enqueue(items);
+      for (let i = 0; i < 200; i++) {
+        const next = await outboxRef.core!.run();
+        if (next === null) break;
+        if (next > clock.getTime()) clock = new Date(next);
+      }
+      return n;
+    },
+  };
+
   const env: Bindings = {
+    OUTBOX: { getByName: () => outboxStub } as unknown as Bindings['OUTBOX'],
     DB: d1,
     TELEGRAM_BOT_TOKEN: 'bot-token',
     TELEGRAM_WEBHOOK_SECRET: 'webhook-secret',
@@ -110,6 +145,18 @@ export function makeRelay(over: Partial<Bindings> = {}) {
     defer: (p) => void deferred.push(p),
   };
   const app = createApp(deps);
+  const telegramApi = new Telegram(deps);
+  outboxRef.core = new OutboxCore({
+    sql: fakeSql(),
+    now: () => clock.getTime(),
+    send: async (chatEnc, html, keyboard) => {
+      const keys = await dataKeys(env.DATA_KEY);
+      await telegramApi.send(await keys.decrypt(chatEnc), html, keyboard);
+    },
+    gone: async (chatHash) => {
+      await new Store(env.DB).deleteLinksForChat(chatHash);
+    },
+  });
 
   let updateId = 1;
   const relay = {

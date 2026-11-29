@@ -196,7 +196,8 @@ describe('notifications', () => {
       path: '/p/42',
       lang: 'nl',
     });
-    expect(await res.json()).toEqual({ sent: 2, failed: 0, removed: 0 });
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ queued: 2, sent: 2, failed: 0, removed: 0 });
     const [a, b] = relay.messages().slice(-2);
     expect(a!.body.chat_id).toBe(String(ALICE));
     expect(b!.body.chat_id).toBe(String(BOB));
@@ -237,10 +238,8 @@ describe('notifications', () => {
   it('drops links of chats that blocked the bot', async () => {
     const { relay, inst } = await linked();
     relay.tgStatus.set(String(ALICE), 403);
-    expect(await (await inst.notify({ kind: 'deal', title: 'x' })).json()).toEqual({
-      sent: 0,
-      failed: 0,
-      removed: 1,
+    expect(await (await inst.notify({ kind: 'deal', title: 'x' })).json()).toMatchObject({
+      queued: 1,
     });
     expect(await inst.links()).toEqual([]);
   });
@@ -360,6 +359,7 @@ describe('RelayClient against the relay', () => {
     const [link] = await client.links('subject-0001');
     expect(link?.lang).toBe('en');
     expect(await client.notify({ kind: 'test', title: 'Test', path: '/notifications' })).toEqual({
+      queued: 1,
       sent: 1,
       failed: 0,
       removed: 0,

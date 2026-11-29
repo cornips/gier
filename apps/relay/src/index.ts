@@ -3,6 +3,8 @@ import type { Bindings, Deps } from './env';
 import { syncFeedback } from './feedback';
 import { Store } from './store';
 
+export { Outbox } from './outbox';
+
 const deps = (env: Bindings, ctx: ExecutionContext): Deps => ({
   env,
   now: () => new Date(),

@@ -14,11 +14,11 @@ import {
   verifySignature,
 } from '@gier/relay-protocol';
 import { handleUpdate } from './bot';
-import { dailyLimit, LIMITS, type Deps } from './env';
-import { dataKeys } from './keys';
+import { dailyLimit, LIMITS, OUTBOX_NAME, type Deps } from './env';
 import { hostOf, notificationHtml, t } from './messages';
 import { Store, type Installation } from './store';
-import { Telegram, TelegramError, type TgUpdate } from './telegram';
+import type { TgUpdate } from './telegram';
+import type { OutboxItem } from './outbox-core';
 
 type Vars = { installation: Installation; body: string };
 type C = Context<{ Variables: Vars }>;
@@ -188,40 +188,31 @@ export function createApp(deps: Deps) {
     if (!(await store.hit(`notify:${inst.id}`, 86_400_000, dailyLimit(deps.env), now())))
       return json(c, 429, 'daily_limit', { 'retry-after': '3600' });
 
+    // Everything goes through the outbox, which keeps the bot within Telegram's rate limits.
     const links = await store.links(inst.id, n.subject);
-    const keys = await dataKeys(deps.env.DATA_KEY);
-    const tg = new Telegram(deps);
-    let sent = 0;
-    let failed = 0;
-    let removed = 0;
-    let retryAfter: number | undefined;
+    const items: OutboxItem[] = [];
     for (const link of links) {
       const lang = n.lang ?? link.lang;
       const multiple = (await store.installationCount(link.chat_hash)) > 1;
-      const html = notificationHtml({
-        kind: n.kind,
-        title: n.title,
-        body: n.body,
-        ...(multiple ? { host: hostOf(inst.base_url) } : {}),
+      items.push({
+        link_id: link.id,
+        installation_id: inst.id,
+        chat_hash: link.chat_hash,
+        chat_enc: link.chat_enc,
+        html: notificationHtml({
+          kind: n.kind,
+          title: n.title,
+          body: n.body,
+          ...(multiple ? { host: hostOf(inst.base_url) } : {}),
+        }),
+        ...(n.path
+          ? { keyboard: [[{ text: t(lang).view, url: `${inst.base_url}${n.path}` }]] }
+          : {}),
       });
-      const keyboard = n.path
-        ? [[{ text: t(lang).view, url: `${inst.base_url}${n.path}` }]]
-        : undefined;
-      try {
-        await tg.send(await keys.decrypt(link.chat_enc), html, keyboard);
-        sent++;
-      } catch (e) {
-        if (e instanceof TelegramError && e.gone) {
-          await store.deleteLink(link.id, { installationId: inst.id });
-          removed++;
-        } else {
-          failed++;
-          if (e instanceof TelegramError && e.retryAfter) retryAfter = e.retryAfter;
-        }
-      }
     }
-    if (retryAfter) c.header('retry-after', String(retryAfter));
-    return c.json({ sent, failed, removed });
+    const queued = items.length ? await deps.env.OUTBOX.getByName(OUTBOX_NAME).enqueue(items) : 0;
+    // `sent` stays for installations that predate the outbox: it now means "accepted for sending".
+    return c.json({ queued, sent: queued, failed: 0, removed: 0 }, items.length ? 202 : 200);
   });
 
   return app;

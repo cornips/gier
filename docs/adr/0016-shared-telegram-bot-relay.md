@@ -58,6 +58,11 @@ holds the token can message every chat that ever started the bot.
 - Without a subject a notification goes to every link of the installation: all users of an
   installation see the same products. With a subject it goes to that user only. Per-user preferences
   are a later decision.
+- Notifications go through one send queue per bot (a Durable Object with SQLite storage). It
+  keeps the bot within Telegram's limits: at most 25 messages per second in total, leaving room for
+  direct replies to commands, and at least a second between two messages to the same chat. After a
+  429 it pauses for the time Telegram asks. Temporary failures are retried with backoff; messages
+  that wait longer than a few hours are dropped, since a late price alert is noise.
 - An `idempotency_key` prevents sending the same notification twice. When a user blocks the bot,
   that link is removed.
 

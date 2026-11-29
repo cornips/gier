@@ -1,6 +1,10 @@
 /** Bindings of the Worker (wrangler.toml vars + secrets + D1). */
+import type { Outbox } from './outbox';
+
 export interface Bindings {
   DB: D1Database;
+  /** The send queue (Durable Object), one per bot: see outbox-core.ts. */
+  OUTBOX: DurableObjectNamespace<Outbox>;
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_WEBHOOK_SECRET: string;
   BOT_USERNAME: string;
@@ -23,6 +27,9 @@ export interface Deps {
   /** Run work after the response is sent (ctx.waitUntil in the Worker). */
   defer: (p: Promise<unknown>) => void;
 }
+
+/** One outbox per bot: Telegram's limits are per bot. */
+export const OUTBOX_NAME = 'telegram';
 
 export const LIMITS = {
   linkCodeTtlMs: 10 * 60_000,

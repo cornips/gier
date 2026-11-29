@@ -5,6 +5,10 @@ A Cloudflare Worker with D1 keeps the bot token; installations register with an 
 every request. Users link their own chat from Gier (Settings → Telegram), which opens the bot with a
 one-time `/start` code. Gier never sees a chat id, and the relay never sees an email address.
 
+Notifications go through a send queue: one Durable Object (`Outbox`, SQLite storage) per bot that
+paces messages to Telegram's limits — at most 25 per second in total and one per second per chat —
+pauses after a 429 and retries temporary failures. See `src/outbox-core.ts`.
+
 The bot also takes feedback from linked users (`/feedback`) and writes it to the same Notion database
 as the in-app feedback.
 
@@ -23,7 +27,7 @@ You only need this if you want to run a relay yourself. To use an existing relay
 | POST   | `/v1/link-codes`               | One-time link for a user (subject)        |
 | GET    | `/v1/links?subject=`           | Links of the installation or of one user  |
 | DELETE | `/v1/links/{id}`               | Unlink                                    |
-| POST   | `/v1/notifications`            | Send to all links, or to one subject      |
+| POST   | `/v1/notifications`            | Queue for all links, or for one subject   |
 | GET    | `/healthz`                     | Health check                              |
 
 All `/v1` requests except registration carry `gier-installation`, `gier-timestamp`, `gier-nonce` and

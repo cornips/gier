@@ -90,7 +90,8 @@ async function sendViaRelay(ctx: Ctx, user: User, n: NewNotification): Promise<b
       lang: language(ctx, user.id),
       ...(multiUser(ctx) ? { subject: relaySubject(ctx, user.email) } : {}),
     });
-    return r.sent > 0;
+    // The relay queues messages and paces them to Telegram's limits; accepted counts as delivered.
+    return (r.queued ?? r.sent) > 0;
   } catch (e) {
     console.warn('Telegram via relay failed', e);
     return false;

@@ -89,6 +89,9 @@ export const notificationRequest = z.object({
 });
 export type NotificationRequest = z.input<typeof notificationRequest>;
 export const notificationResponse = z.object({
+  /** Messages accepted into the relay's send queue (relays with an outbox). */
+  queued: z.number().optional(),
+  /** Older relays: messages sent. Relays with an outbox report the queued count here too. */
   sent: z.number(),
   failed: z.number(),
   removed: z.number(),
