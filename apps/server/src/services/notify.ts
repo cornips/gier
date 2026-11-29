@@ -98,31 +98,9 @@ async function sendViaRelay(ctx: Ctx, user: User, n: NewNotification): Promise<b
   }
 }
 
-async function sendTelegram(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
-  const mode = telegramMode(ctx);
-  if (mode === 'relay') return sendViaRelay(ctx, user, n);
-  if (mode === 'off' || !ownsInstallationChannels(ctx, user)) return false;
-  const { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = ctx.env;
-  const res = await ctx
-    .http(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: TELEGRAM_CHAT_ID,
-        text: `*${escapeMd(n.title)}*\n${escapeMd(n.body)}`,
-        parse_mode: 'MarkdownV2',
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: translator(ctx, user.id).t('notify.open'), url: link(ctx, n.productId) }],
-          ],
-        },
-      }),
-    })
-    .catch(() => null);
-  return Boolean(res?.ok);
+function sendTelegram(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
+  return telegramMode(ctx) === 'relay' ? sendViaRelay(ctx, user, n) : Promise.resolve(false);
 }
-
-const escapeMd = (s: string) => s.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, '\\$&');
 
 async function sendNtfy(ctx: Ctx, user: User, n: NewNotification): Promise<boolean> {
   if (!ctx.env.NTFY_URL || !ownsInstallationChannels(ctx, user)) return false;

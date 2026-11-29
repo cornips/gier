@@ -47,6 +47,8 @@ export function makeCtx(
     DATABASE_FILE: ':memory:',
     SEARXNG_URL: 'http://searx.test',
     SCHEDULER: 'off',
+    // No shared Telegram bot unless a test sets up a fake relay.
+    GIER_RELAY_URL: 'off',
     // Exercise a non-root base path; the default is the site root.
     GIER_BASE_PATH: '/gier',
     ...opts.env,

@@ -11,7 +11,8 @@ An MCP integration works the wrong way round for this use case, and a native com
 
 - No MCP server. Gier calls the AI, not the other way round.
 - The PWA is the only client. Web Push via VAPID; on iOS this requires adding the app to the home screen.
-- Fallback channels when push is not possible: Telegram bot, ntfy and a Home Assistant webhook.
+- Fallback channels when push is not possible: Telegram (the shared bot, ADR-016), ntfy and a Home
+  Assistant webhook.
 - Quiet hours 22:00–07:00 Europe/Amsterdam; only urgent notifications (top deals) come through.
 
 ## Consequences

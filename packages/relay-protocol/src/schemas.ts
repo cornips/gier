@@ -25,26 +25,39 @@ export const publicKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 /** Link code as it appears after /start: Telegram allows 1–64 characters of A-Z a-z 0-9 _ -. */
 export const linkCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 
-const httpsUrl = z
+/**
+ * Address of an installation. Self-hosted installations are often only reachable at home over plain
+ * http; the relay then sends messages without a "View" button (see `linkable`).
+ */
+const baseUrlSchema = z
   .url()
   .refine((u) => {
     const url = new URL(u);
-    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    return (url.protocol === 'https:' || (local && url.protocol === 'http:')) && !url.search;
-  }, 'base_url must be https without a query string')
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.search;
+  }, 'base_url must be http(s) without a query string')
   .transform((u) => u.replace(/\/+$/, ''));
+
+/** Whether a "View" button may point at this installation: https only. */
+export const linkable = (baseUrl: string) => {
+  try {
+    return new URL(baseUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 export const registerRequest = z.object({
   /** Public address of the installation including its base path, e.g. https://example.com/gier */
-  base_url: httpsUrl,
+  base_url: baseUrlSchema,
   public_key: publicKeySchema,
-  registration_token: z.string().min(1).max(256),
+  /** Only needed while the relay keeps registration closed. */
+  registration_token: z.string().min(1).max(256).optional(),
 });
 export type RegisterRequest = z.input<typeof registerRequest>;
 export const registerResponse = z.object({ installation_id: z.string() });
 
 export const rotateKeyRequest = z.object({ public_key: publicKeySchema });
-export const updateInstallationRequest = z.object({ base_url: httpsUrl });
+export const updateInstallationRequest = z.object({ base_url: baseUrlSchema });
 
 export const linkCodeRequest = z.object({
   subject: subjectSchema,

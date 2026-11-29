@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { APP_VERSION } from './version';
 
+/** The relay behind the shared Telegram bot @gierwatchbot (ADR-016). */
+export const DEFAULT_RELAY_URL = 'https://gier-relay.cornips.workers.dev';
+
 const optional = z
   .string()
   .optional()
@@ -38,8 +41,8 @@ const schema = z.object({
   /** Header with the signed-in email address for GIER_AUTH=header. */
   GIER_AUTH_HEADER: z.string().default('remote-email'),
   /**
-   * With accounts, the channels configured in this file (TELEGRAM_CHAT_ID, NTFY_URL,
-   * HOME_ASSISTANT_WEBHOOK_URL) are one person's: only notifications for this email address go there.
+   * With accounts, the channels configured in this file (NTFY_URL, HOME_ASSISTANT_WEBHOOK_URL) are
+   * one person's: only notifications for this email address go there.
    * Unset = those channels stay quiet. Without accounts they get everything, as before.
    */
   GIER_CHANNELS_OWNER: optional,
@@ -63,13 +66,12 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: optional,
   VAPID_SUBJECT: z.string().default('mailto:gier@example.com'),
 
-  TELEGRAM_BOT_TOKEN: optional,
-  TELEGRAM_CHAT_ID: optional,
   /**
-   * Shared Telegram bot through gier-relay (ADR-016). Both set = users link their own chat from
-   * Settings; this takes precedence over TELEGRAM_BOT_TOKEN/_CHAT_ID.
+   * Telegram goes through the shared Gier bot and its relay (ADR-016): each user links their own chat
+   * in Settings. "off" turns Telegram off. Point it elsewhere only to test a relay of your own.
    */
-  GIER_RELAY_URL: optional,
+  GIER_RELAY_URL: z.string().default(DEFAULT_RELAY_URL),
+  /** Only for a relay that keeps registration closed. */
   GIER_RELAY_REGISTRATION_TOKEN: optional,
   NTFY_URL: optional,
   NTFY_TOKEN: optional,
@@ -113,6 +115,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       '',
     );
   env.GIER_AUTH_HEADER = env.GIER_AUTH_HEADER.toLowerCase();
+  env.GIER_RELAY_URL = env.GIER_RELAY_URL.trim().replace(/\/+$/, '');
   env.GIER_CHANNELS_OWNER = env.GIER_CHANNELS_OWNER?.toLowerCase();
   env.GIER_BASE_PATH = '/' + env.GIER_BASE_PATH.replace(/^\/+|\/+$/g, '');
   if (env.GIER_BASE_PATH === '/') env.GIER_BASE_PATH = '';

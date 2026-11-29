@@ -4,6 +4,7 @@ import {
   generateKeyPair,
   HEADERS,
   notificationRequest,
+  linkable,
   registerRequest,
   safeEqual,
   signRequest,
@@ -94,16 +95,24 @@ describe('schemas', () => {
       expect(notificationRequest.safeParse({ ...base, path }).success).toBe(false);
   });
 
-  it('wants an https base url without query', () => {
-    const base = { public_key: 'A'.repeat(43), registration_token: 't' };
+  it('takes an http(s) base url without query, and a token only when given', () => {
+    const base = { public_key: 'A'.repeat(43) };
     expect(registerRequest.parse({ ...base, base_url: 'https://x.example/gier/' }).base_url).toBe(
       'https://x.example/gier',
     );
-    expect(registerRequest.safeParse({ ...base, base_url: 'http://x.example' }).success).toBe(
-      false,
-    );
+    // Self-hosted at home: allowed, but without a "View" button.
+    expect(
+      registerRequest.safeParse({ ...base, base_url: 'http://192.168.1.5:8787' }).success,
+    ).toBe(true);
+    expect(linkable('http://192.168.1.5:8787')).toBe(false);
+    expect(linkable('https://x.example/gier')).toBe(true);
+    expect(registerRequest.safeParse({ ...base, base_url: 'ftp://x.example' }).success).toBe(false);
     expect(registerRequest.safeParse({ ...base, base_url: 'https://x.example/?a=1' }).success).toBe(
       false,
     );
+    expect(
+      registerRequest.parse({ ...base, base_url: 'https://x', registration_token: 't' })
+        .registration_token,
+    ).toBe('t');
   });
 });

@@ -154,6 +154,8 @@ export interface PluginInfo {
   nav: { path: string; label: Record<string, string>; icon: string }[];
   /** URL of the ES module that renders the plugin's screens; null = no screens. */
   entry: string | null;
+  /** Places in the app where the plugin adds something (see PluginSlot). */
+  slots: string[];
   messages: Record<string, Record<string, string>>;
 }
 
@@ -275,7 +277,7 @@ export interface Handoff {
 }
 
 export interface TelegramStatus {
-  /** relay = shared bot, each user links their own chat; direct = one bot and chat set on the server. */
-  mode: 'relay' | 'direct' | 'off';
+  /** relay = the shared Gier bot, each user links their own chat; off = no Telegram. */
+  mode: 'relay' | 'off';
   links: { id: string; createdAt: string }[];
 }

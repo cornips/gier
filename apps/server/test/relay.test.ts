@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HEADERS, verifySignature } from '@gier/relay-protocol';
 import { createApp } from '../src/app';
+import { DEFAULT_RELAY_URL, loadEnv } from '../src/env';
+import { setLanguage } from '../src/i18n';
 import { notify } from '../src/services/notify';
 import { forgetRelayIdentities, relaySubject } from '../src/services/relay';
 import { ensureUser } from '../src/services/users';
@@ -63,13 +65,10 @@ function setup(env: Record<string, string> = {}) {
     {},
     {
       env: {
-        ...env,
         GIER_RELAY_URL: 'https://relay.test',
         GIER_RELAY_REGISTRATION_TOKEN: 'reg',
         GIER_PUBLIC_URL: 'https://gier.example.com',
-        // Ignored once the relay is configured.
-        TELEGRAM_BOT_TOKEN: 'own-bot',
-        TELEGRAM_CHAT_ID: '42',
+        ...env,
       },
     },
   );
@@ -93,8 +92,6 @@ describe('Telegram via the shared relay', () => {
     const sent = relay.calls.filter((c) => c.path === '/v1/notifications');
     expect(sent).toHaveLength(2);
     expect(sent[0]!.body).toMatchObject({ kind: 'deal', title: 'Topdeal', path: '/notifications' });
-    // Never the own bot token once the relay is in use.
-    expect(relay.calls.some((c) => c.path.includes('own-bot'))).toBe(false);
   });
 
   it('gives each signed-in user their own link code and status', async () => {
@@ -148,11 +145,29 @@ describe('Telegram via the shared relay', () => {
     expect(sent.body.subject).toBeUndefined();
   });
 
-  it('keeps the own bot when no relay is configured', async () => {
-    const ctx = makeCtx({}, { env: { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '42' } });
+  it('sends the language of each user along, so the bot labels its button in it', async () => {
+    const { ctx, relay } = setup();
+    const n = { kind: 'deal' as const, title: 'T', body: 'B', productId: null, urgent: true };
+    await notify(ctx, me(ctx), n);
+    setLanguage(ctx, me(ctx), 'nl');
+    await notify(ctx, me(ctx), n);
+    const langs = relay.calls.filter((c) => c.path === '/v1/notifications').map((c) => c.body.lang);
+    expect(langs).toEqual(['en', 'nl']);
+  });
+
+  it('registers without a token when the relay is open', async () => {
+    const { ctx, relay } = setup({ GIER_RELAY_REGISTRATION_TOKEN: '' });
+    await notify(ctx, me(ctx), { kind: 'deal', title: 'T', body: 'B', urgent: true });
+    const reg = relay.calls.find((c) => c.path === '/v1/installations')!;
+    expect(reg.body.registration_token).toBeUndefined();
+  });
+
+  it('uses the shared bot by default and can be turned off', async () => {
+    expect(loadEnv({}).GIER_RELAY_URL).toBe(DEFAULT_RELAY_URL);
+    const ctx = makeCtx({}, { env: { GIER_RELAY_URL: 'off' } });
     const app = createApp(ctx);
     expect(await (await app.request('/gier/api/telegram')).json()).toEqual({
-      mode: 'direct',
+      mode: 'off',
       links: [],
     });
   });

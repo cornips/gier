@@ -15,15 +15,14 @@ Notifications in the app show which of these are set up on your installation.
 
 ## Notifications
 
-| In the app            | What it does                                                                                | Variables                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Web Push              | Notifications in the browser or installed app. Gier creates the keys itself on first start. | optional `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
-| Telegram (shared bot) | Every user links their own chat in Settings.                                                | `GIER_RELAY_URL`, `GIER_RELAY_REGISTRATION_TOKEN`                 |
-| Telegram (own bot)    | One bot and chat for the whole installation.                                                | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                          |
-| ntfy                  | Self-hosted push service or an ntfy.sh topic.                                               | `NTFY_URL`, `NTFY_TOKEN`                                          |
-| Home Assistant        | Webhook for your own automations.                                                           | `HOME_ASSISTANT_WEBHOOK_URL`                                      |
+| In the app     | What it does                                                                                | Variables                                                         |
+| -------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Web Push       | Notifications in the browser or installed app. Gier creates the keys itself on first start. | optional `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
+| Telegram       | The shared bot @gierwatchbot; every user links their own chat in Settings. On by default.   | `GIER_RELAY_URL=off` turns it off                                 |
+| ntfy           | Self-hosted push service or an ntfy.sh topic.                                               | `NTFY_URL`, `NTFY_TOKEN`                                          |
+| Home Assistant | Webhook for your own automations.                                                           | `HOME_ASSISTANT_WEBHOOK_URL`                                      |
 
-With accounts (`GIER_AUTH`), ntfy, Home Assistant and the own Telegram bot belong to one person:
+With accounts (`GIER_AUTH`), ntfy and Home Assistant belong to one person:
 `GIER_CHANNELS_OWNER`. The weekly digest can be turned off by each user in Settings.
 
 ## Other

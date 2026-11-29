@@ -42,7 +42,7 @@ export class RelayClient {
   /** One-time registration; needs the registration token from whoever runs the relay. */
   static async register(
     baseUrl: string,
-    body: { base_url: string; public_key: string; registration_token: string },
+    body: { base_url: string; public_key: string; registration_token?: string },
     http: typeof fetch = fetch,
   ): Promise<string> {
     const res = await http(`${baseUrl.replace(/\/+$/, '')}/v1/installations`, {

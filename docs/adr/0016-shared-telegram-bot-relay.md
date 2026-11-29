@@ -5,6 +5,8 @@
 - Extends: ADR-011
 - Updated: 2026-11-29 — the relay is operated as a separate service; its code is no longer part of
   this repository. The protocol and the client stay here.
+- Updated: 2026-11-30 — the shared bot is the only Telegram channel: the option for an own bot is
+  gone, the relay is on by default (`GIER_RELAY_URL=off` turns it off) and registration is open.
 
 ## Context
 
@@ -31,8 +33,11 @@ holds the token can message every chat that ever started the bot.
 
 - An installation creates an Ed25519 key pair and registers with its public key and its public
   address (`base_url`). The relay stores only the public key.
-- Registering requires a **registration token** from whoever runs the relay. During the alpha this
-  keeps registration closed. Opening it up is a separate, later decision.
+- Registering required a **registration token** during the alpha. Since 2026-11-30 registration is
+  open: every installation registers by itself, limited per IP address and with a daily maximum of
+  notifications per installation. A relay can still require a token.
+- An installation only reachable over plain http (at home) still gets its messages, without the
+  _View_ button.
 - Every request from an installation is signed over method, path, timestamp, a nonce and the SHA-256
   of the body. Clock skew is limited to ±5 minutes and each nonce works once, so requests cannot be
   replayed.

@@ -5,7 +5,8 @@ import { generateKeyPair, RelayClient, type RelayIdentity } from '@gier/relay-pr
 import type { Ctx } from '../context';
 
 /**
- * Telegram through the shared bot (ADR-016). Gier registers once with the relay using a key pair it
+ * Telegram through the shared bot (ADR-016), the only way Gier sends to Telegram. Gier registers once
+ * with the relay using a key pair it
  * keeps in the data folder (relay.json, mode 600), and signs every request with it. The relay knows
  * the chats; Gier only knows pseudonymous subjects and link ids.
  */
@@ -15,12 +16,12 @@ interface StoredIdentity extends RelayIdentity {
   baseUrl: string;
 }
 
-export type TelegramMode = 'relay' | 'direct' | 'off';
+export type TelegramMode = 'relay' | 'off';
 
+/** Telegram always goes through the shared bot; GIER_RELAY_URL=off turns it off. */
 export function telegramMode(ctx: Ctx): TelegramMode {
-  if (ctx.env.GIER_RELAY_URL && ctx.env.GIER_RELAY_REGISTRATION_TOKEN) return 'relay';
-  if (ctx.env.TELEGRAM_BOT_TOKEN && ctx.env.TELEGRAM_CHAT_ID) return 'direct';
-  return 'off';
+  const url = ctx.env.GIER_RELAY_URL;
+  return url && url.toLowerCase() !== 'off' ? 'relay' : 'off';
 }
 
 /** Public address of this installation, as the relay uses it for the "View" button. */
@@ -76,7 +77,9 @@ async function identity(ctx: Ctx): Promise<StoredIdentity> {
         {
           base_url: baseUrl,
           public_key: keys.publicKey,
-          registration_token: ctx.env.GIER_RELAY_REGISTRATION_TOKEN!,
+          ...(ctx.env.GIER_RELAY_REGISTRATION_TOKEN
+            ? { registration_token: ctx.env.GIER_RELAY_REGISTRATION_TOKEN }
+            : {}),
         },
         ctx.http,
       );
