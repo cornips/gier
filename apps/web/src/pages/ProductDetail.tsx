@@ -201,6 +201,16 @@ export function ProductView({
           )}
         </div>
         <div className="min-w-0 flex-1">
+          {p.imageUrl && (
+            // On phones the image sits above the title; the side thumbnail is too cramped there.
+            <div className="mb-3 flex h-40 items-center justify-center overflow-hidden rounded-2xl bg-secondary p-3 sm:hidden">
+              <img
+                src={p.imageUrl}
+                alt=""
+                className="max-h-full max-w-full object-contain mix-blend-multiply dark:mix-blend-normal"
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <LabelBadge label={p.label} provisional={p.labelProvisional} />
             <Delta value={p.deltaPct} />
@@ -369,10 +379,15 @@ export function ProductView({
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">{t('detail.noAdvice')}</p>
             )}
-            <p className="mt-3 border-t pt-3 text-sm">
-              <span className="text-muted-foreground">{t('detail.verdict')}: </span>
-              <LabelBadge label={p.label} provisional={p.labelProvisional} />
-            </p>
+            <div className="mt-3 border-t pt-3 text-sm">
+              <p>
+                <span className="text-muted-foreground">{t('detail.verdict')}: </span>
+                <LabelBadge label={p.label} provisional={p.labelProvisional} />
+              </p>
+              {p.labelProvisional && p.label !== 'insufficient_history' && (
+                <p className="mt-1.5 text-xs text-muted-foreground">{t('detail.provisionalWhy')}</p>
+              )}
+            </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {t('detail.adviceMode.' + p.adviceMode)} · {t(`wizard.tier.${p.aiBudgetTier}`)}
             </p>

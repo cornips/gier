@@ -49,7 +49,7 @@ export function ProductCard({ p }: { p: ProductSummary }) {
         <Sparkline values={p.sparkline} className="max-w-32 min-w-12 shrink" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <LabelBadge label={p.label} provisional={p.labelProvisional} />
+        <LabelBadge label={p.label} provisional={p.labelProvisional} compact />
         <Delta value={p.deltaPct} />
         <FakeBadge count={p.fakeDiscounts} />
       </div>

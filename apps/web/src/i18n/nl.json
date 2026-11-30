@@ -113,7 +113,8 @@
     "seller": "verkocht door {{name}}, niet door de winkel zelf",
     "blockedHint": "Deze winkel blokkeert automatisch lezen. Kijk zelf via Naar winkel en vul de prijs in, dan telt hij mee.",
     "noPriceYet": "Nog geen prijs",
-    "chartTooShort": "Nog te weinig prijsgeschiedenis voor een grafiek"
+    "chartTooShort": "Nog te weinig prijsgeschiedenis voor een grafiek",
+    "provisionalWhy": "Gebaseerd op beperkte data: Gier volgt dit product nog geen 30 dagen en vergelijkt daarom vooral met andere winkels."
   },
   "finding": {
     "raised_before_sale": "Eerst verhoogd: vlak voor de actie was het {{before}}, nu {{now}}.",

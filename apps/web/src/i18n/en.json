@@ -113,7 +113,8 @@
     "seller": "sold by {{name}}, not by the store itself",
     "blockedHint": "This shop does not allow automatic reading. Check it yourself via Open store and enter the price, so it counts.",
     "noPriceYet": "No price yet",
-    "chartTooShort": "Not enough price history for a chart yet"
+    "chartTooShort": "Not enough price history for a chart yet",
+    "provisionalWhy": "Based on limited data: Gier has followed this product for under 30 days, so it mostly compares with other shops."
   },
   "finding": {
     "raised_before_sale": "Raised first: just before the sale it was {{before}}, now {{now}}.",

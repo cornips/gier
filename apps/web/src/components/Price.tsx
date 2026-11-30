@@ -1,5 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowDownRight, ArrowUpRight, ShieldAlert } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Flame,
+  Hourglass,
+  Minus,
+  ShieldAlert,
+  ThumbsDown,
+  ThumbsUp,
+  type LucideIcon,
+} from 'lucide-react';
 import type { DealLabel } from '@/lib/types';
 import { pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -12,32 +22,51 @@ const LABEL_STYLE: Record<DealLabel, string> = {
   insufficient_history: 'border-dashed text-muted-foreground',
 };
 
+/** Positive, neutral or negative at a glance; the text always goes along for screen readers. */
+const LABEL_ICON: Record<DealLabel, LucideIcon> = {
+  topdeal: Flame,
+  good: ThumbsUp,
+  normal: Minus,
+  expensive: ThumbsDown,
+  insufficient_history: Hourglass,
+};
+
 /**
- * The deal label. A provisional one (under 30 days of history) reads "Voorzichtig positief" and the
- * like, with a dashed border, so it is never mistaken for a verdict on the full price history.
+ * The deal label: an icon plus text, or only the icon (`compact`, for the overview). A provisional
+ * one (under 30 days of history) gets a dashed outline and reads "Voorzichtig positief" and the
+ * like, so it is never mistaken for a verdict on the full price history.
  */
 export function LabelBadge({
   label,
   provisional,
+  compact,
   className,
 }: {
   label: DealLabel;
   provisional?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
   const cautious = provisional && label !== 'insufficient_history';
+  const text = cautious ? t(`label.provisional.${label}`) : t(`label.${label}`);
+  const Icon = LABEL_ICON[label];
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+        'inline-flex shrink-0 items-center rounded-full border font-semibold whitespace-nowrap',
+        compact ? 'size-7 justify-center' : 'gap-1 px-2.5 py-0.5 text-xs',
         LABEL_STYLE[label],
-        cautious && 'border-dashed border-foreground/30',
+        cautious && 'border-dashed border-foreground/45',
+        compact && cautious && 'border-2',
         className,
       )}
-      title={cautious ? t('label.provisionalHint') : undefined}
+      role={compact ? 'img' : undefined}
+      aria-label={compact ? text : undefined}
+      title={compact ? (cautious ? `${text}. ${t('label.provisionalHint')}` : text) : undefined}
     >
-      {cautious ? t(`label.provisional.${label}`) : t(`label.${label}`)}
+      <Icon className={compact ? 'size-3.5' : 'size-3'} aria-hidden />
+      {!compact && text}
     </span>
   );
 }
