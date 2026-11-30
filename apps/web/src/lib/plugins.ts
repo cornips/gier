@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import {
   Gift,
   LayoutDashboard,
+  MessageSquare,
   Puzzle,
   Settings,
   Shield,
@@ -21,6 +22,14 @@ export const PLUGIN_ICONS: Record<string, LucideIcon> = {
   shield: Shield,
   gift: Gift,
   settings: Settings,
+};
+
+/** Icons a plugin may pick for its actions (docs/plugins.md). */
+export const ACTION_ICONS: Record<string, LucideIcon> = {
+  message: MessageSquare,
+  puzzle: Puzzle,
+  gift: Gift,
+  shield: Shield,
 };
 
 /** Path of a plugin screen in the app. */

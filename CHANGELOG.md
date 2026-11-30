@@ -2,6 +2,9 @@
 
 ## 0.1.0 — unreleased
 
+- Plugins can add actions: a button at the bottom of the menu and of Settings that opens a small form, rendered by
+  the app (docs/plugins.md). The built-in "Send feedback" to Notion for the alpha test is gone, with `NOTION_TOKEN`,
+  `NOTION_FEEDBACK_DATABASE_ID` and `GIER_INSTANCE_NAME`.
 - Telegram only through the shared bot @gierwatchbot, on by default and without a registration token
   (`GIER_RELAY_URL=off` turns it off). The option for an own bot (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) is gone.
 - Plugins (`GIER_PLUGINS_DIR`, docs/plugins.md): extra code that hooks into events (new users, stored prices,

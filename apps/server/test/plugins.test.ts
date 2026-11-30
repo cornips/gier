@@ -7,6 +7,7 @@ import { listings, pricePoints, products, stores } from '@gier/db';
 import { createApp } from '../src/app';
 import { Hooks } from '../src/plugins/hooks';
 import { loadPlugins } from '../src/plugins/loader';
+import { APP_VERSION } from '../src/version';
 import { AiUnavailable, callClaude } from '../src/services/ai';
 import { recordObservation } from '../src/services/checker';
 import { loadSeries } from '../src/services/products';
@@ -59,12 +60,21 @@ function pluginFolder(files: Record<string, string>) {
 
 const DEMO = `
 export default (gier) => {
-  gier.routes.get('/hello', (c) => c.json({ hello: c.get('user').id, name: gier.name }));
+  gier.routes.get('/hello', (c) =>
+    c.json({ hello: c.get('user').id, name: gier.name, version: gier.version }),
+  );
   gier.hooks.filter('ai.allow', () => 'no_credit');
   gier.ui((user) => ({
     nav: [{ path: '/overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'rocket' }],
     entry: 'app.js',
     slots: ['product.history', 'nowhere'],
+    actions: [
+      { id: 'contact', place: 'app.info', label: 'demo.contact', icon: 'message',
+        form: { title: 't', submit: 's', success: 'ok', error: 'err', post: '/contact',
+          fields: [{ name: 'message', type: 'text', label: 'm', minLength: 3 }] } },
+      { id: 'elsewhere', place: 'nowhere', label: 'x', form: { post: '/x', fields: [] } },
+      { id: 'BAD ID', place: 'app.info', label: 'x', form: { post: '/x', fields: [] } },
+    ],
     messages: { en: { 'reason.no_credit': 'No credit left' } },
   }));
 };
@@ -96,11 +106,27 @@ describe('plugins', () => {
         nav: [{ path: 'overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'puzzle' }],
         entry: '/gier/plugins/demo/app.js',
         slots: ['product.history'],
+        actions: [
+          {
+            id: 'contact',
+            place: 'app.info',
+            label: 'demo.contact',
+            icon: 'message',
+            form: {
+              title: 't',
+              submit: 's',
+              success: 'ok',
+              error: 'err',
+              post: '/plugins/demo/contact',
+              fields: [{ name: 'message', type: 'text', label: 'm', minLength: 3 }],
+            },
+          },
+        ],
         messages: { en: { 'reason.no_credit': 'No credit left' } },
       },
     ]);
     const hello = await (await app.request('/gier/api/plugins/demo/hello')).json();
-    expect(hello).toEqual({ hello: defaultUser(ctx).id, name: 'demo' });
+    expect(hello).toEqual({ hello: defaultUser(ctx).id, name: 'demo', version: APP_VERSION });
     const file = await app.request('/gier/plugins/demo/app.js');
     expect(file.status).toBe(200);
     expect(await file.text()).toContain('mount');

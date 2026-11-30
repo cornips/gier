@@ -96,12 +96,9 @@ export const api = {
   health: () => request<Health>('/health'),
   me: () => request<Me>('/me'),
   plugins: () => request<PluginInfo[]>('/plugins'),
-  sendFeedback: (body: {
-    kind: 'bug' | 'idea' | 'question' | 'other';
-    message: string;
-    lang: 'en' | 'nl';
-    context: Record<string, string>;
-  }) => request<{ ok: true }>('/feedback', { method: 'POST', json: body }),
+  /** Sends a plugin form to the plugin's route (path from the plugin, under the API). */
+  pluginPost: (path: string, body: unknown) =>
+    request<unknown>(path, { method: 'POST', json: body }),
   products: () => request<ProductSummary[]>('/products'),
   product: (id: number) => request<ProductDetail>(`/products/${id}`),
   createProduct: (input: CreateProductInput) =>

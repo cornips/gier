@@ -27,15 +27,7 @@ export interface Health {
   /** Commit the server image was built from, when known. */
   commit: string | null;
   features: Record<
-    | 'searxng'
-    | 'brave'
-    | 'ai'
-    | 'browserRun'
-    | 'push'
-    | 'telegram'
-    | 'ntfy'
-    | 'homeAssistant'
-    | 'feedback',
+    'searxng' | 'brave' | 'ai' | 'browserRun' | 'push' | 'telegram' | 'ntfy' | 'homeAssistant',
     boolean
   >;
 }
@@ -148,6 +140,46 @@ export interface Me {
   accounts: boolean;
 }
 
+/** A field of a plugin form; every text is a translation key. */
+export type PluginFormField =
+  | {
+      name: string;
+      type: 'choice';
+      label: string;
+      options: { value: string; label: string }[];
+      default?: string;
+    }
+  | {
+      name: string;
+      type: 'text';
+      label: string;
+      placeholder?: string;
+      minLength?: number;
+      maxLength?: number;
+      rows?: number;
+    };
+
+/** An action of a plugin on a fixed place in the app, opening a small form (docs/plugins.md). */
+export interface PluginActionInfo {
+  id: string;
+  place: 'app.info';
+  label: string;
+  icon: string;
+  form: {
+    title: string;
+    description?: string;
+    note?: string;
+    submit: string;
+    success: string;
+    error: string;
+    errors?: Record<string, string>;
+    fields: PluginFormField[];
+    context?: boolean;
+    /** API path that receives the form, e.g. "/plugins/<name>/contact". */
+    post: string;
+  };
+}
+
 /** What a plugin adds to the app for the signed-in person (docs/plugins.md). */
 export interface PluginInfo {
   name: string;
@@ -156,6 +188,8 @@ export interface PluginInfo {
   entry: string | null;
   /** Places in the app where the plugin adds something (see PluginSlot). */
   slots: string[];
+  /** Actions with a small form, rendered by the app (see PluginActionDialog). */
+  actions: PluginActionInfo[];
   messages: Record<string, Record<string, string>>;
 }
 

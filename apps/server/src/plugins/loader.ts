@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { Hono } from 'hono';
 import type { User } from '@gier/db';
 import type { Ctx } from '../context';
+import { APP_VERSION } from '../version';
 import { Hooks, NO_HOOKS } from './hooks';
 
 export type PluginEnv = { Variables: { user: User } };
@@ -16,6 +17,59 @@ export interface PluginNavItem {
   label: Record<string, string>;
   /** One of: puzzle, wallet, chart, shield, gift, settings. */
   icon?: string;
+}
+
+/**
+ * A field of a plugin form. Every text is a translation key, filled in by the plugin's `messages`.
+ */
+export type PluginFormField =
+  | {
+      name: string;
+      type: 'choice';
+      label: string;
+      options: { value: string; label: string }[];
+      /** Preselected option; the first one when left out. */
+      default?: string;
+    }
+  | {
+      name: string;
+      type: 'text';
+      label: string;
+      placeholder?: string;
+      minLength?: number;
+      maxLength?: number;
+      rows?: number;
+    };
+
+/**
+ * An action the app shows on a fixed place and that opens a small form, rendered by the app itself
+ * so it looks like the rest. Texts are translation keys (see `messages`).
+ */
+export interface PluginAction {
+  /** Unique within the plugin. */
+  id: string;
+  /** Where: "app.info" = the bottom of the menu and of Settings, next to the version. */
+  place: 'app.info';
+  label: string;
+  /** One of: message, puzzle, gift, shield. */
+  icon?: string;
+  form: {
+    title: string;
+    description?: string;
+    /** Small print below the fields. */
+    note?: string;
+    submit: string;
+    /** Shown after a successful post. */
+    success: string;
+    /** Shown when posting fails; `errors` overrides it per error code from the plugin's answer. */
+    error: string;
+    errors?: Record<string, string>;
+    fields: PluginFormField[];
+    /** Send along where the person was: page, app build, screen size, display mode, browser. */
+    context?: boolean;
+    /** Route of the plugin that receives the form as JSON, e.g. "/contact". */
+    post: string;
+  };
 }
 
 /** What the web app shows of a plugin for one signed-in person. */
@@ -31,6 +85,8 @@ export interface PluginUi {
    * Known: "product.history" (below the price chart of a product).
    */
   slots?: string[];
+  /** Actions with a small form on fixed places, rendered by the app (see PluginAction). */
+  actions?: PluginAction[];
   /** Extra translations per language, flat keys (e.g. "reason.no_credit"). */
   messages?: Record<string, Record<string, string>>;
 }
@@ -38,6 +94,8 @@ export interface PluginUi {
 export interface PluginApi {
   /** Folder name of the plugin. */
   name: string;
+  /** Version of Gier that loaded the plugin. */
+  version: string;
   ctx: Ctx;
   hooks: Hooks;
   /** Mounted at <base>/api/plugins/<name>, behind sign-in: `c.get('user')` is the person asking. */
@@ -99,6 +157,7 @@ export async function loadPlugins(
           : join(dirname(resolve(ctx.env.DATABASE_FILE)), 'plugins', name);
       await mod.default({
         name,
+        version: APP_VERSION,
         ctx,
         hooks: scoped(hooks, name),
         routes: plugin.routes,

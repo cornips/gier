@@ -30,7 +30,6 @@ With accounts (`GIER_AUTH`), ntfy and Home Assistant belong to one person:
 | Feature                                                            | Variables                                                                 |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | Accounts behind Cloudflare Access or your own proxy (ADR-017)      | `GIER_AUTH`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `GIER_AUTH_HEADER` |
-| "Send feedback" to a Notion database                               | `NOTION_TOKEN`, `NOTION_FEEDBACK_DATABASE_ID`, `GIER_INSTANCE_NAME`       |
 | Daily database copy for your backups                               | `BACKUP_KEEP_DAYS`                                                        |
 | Address used in notification links, and a base path behind a proxy | `GIER_PUBLIC_URL`, `GIER_BASE_PATH`                                       |
 | Plugins ([plugins.md](plugins.md))                                 | `GIER_PLUGINS_DIR`                                                        |

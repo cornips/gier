@@ -27,7 +27,8 @@ build an image `FROM ghcr.io/cornips/gier` that copies plugins into `/app/plugin
 
 ```js
 export default (gier) => {
-  // gier.name, gier.ctx (env, db, now), gier.hooks, gier.routes, gier.dataDir, gier.ui(), gier.log()
+  // gier.name, gier.version, gier.ctx (env, db, now), gier.hooks, gier.routes, gier.dataDir,
+  // gier.ui(), gier.log()
 };
 ```
 
@@ -121,3 +122,55 @@ export function mountSlot(element, { slot, api, lang, productId, refresh }) {
 | `product.history` | Below the price history of a product page | `productId`   |
 
 Leave the element empty to show nothing.
+
+## Actions
+
+An action is a button on a fixed place in the app that opens a small form. The app renders it with
+its own components, so it looks like the rest. Every text is a translation key; give the texts with
+`messages`.
+
+```js
+gier.ui(() => ({
+  actions: [
+    {
+      id: 'contact',
+      place: 'app.info', // bottom of the menu and of Settings, next to the version
+      label: 'contact.open',
+      icon: 'message', // message, puzzle, gift, shield
+      form: {
+        title: 'contact.title',
+        description: 'contact.hint',
+        note: 'contact.note',
+        fields: [
+          {
+            name: 'topic',
+            type: 'choice',
+            label: 'contact.topic',
+            options: [
+              { value: 'question', label: 'contact.question' },
+              { value: 'other', label: 'contact.other' },
+            ],
+          },
+          {
+            name: 'message',
+            type: 'text',
+            label: 'contact.message',
+            minLength: 3,
+            maxLength: 2000,
+          },
+        ],
+        context: true, // send along: page, app build, screen size, display mode, browser
+        post: '/contact', // a route of the plugin
+        submit: 'contact.send',
+        success: 'contact.thanks',
+        error: 'contact.failed',
+        errors: { too_many_requests: 'contact.tooMany' }, // by the `error` code of the answer
+      },
+    },
+  ],
+  messages: { en: { 'contact.open': 'Contact' /* … */ } },
+}));
+```
+
+The form arrives at the route as JSON: the fields by name, `lang` and, with `context: true`, a
+`context` object. Answer with an error status and `{ "error": "<code>" }` to show the matching text.

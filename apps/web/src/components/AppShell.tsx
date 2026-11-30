@@ -3,7 +3,9 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Bell, Coins, Menu, Settings, Store, type LucideIcon } from 'lucide-react';
-import { AppInfo, FeedbackDialog } from './AppInfo';
+import { AppInfo } from './AppInfo';
+import { PluginActionDialog } from './PluginActionDialog';
+import type { PluginActionInfo } from '@/lib/types';
 import { ErrorBoundary } from './ErrorBoundary';
 import { InstallBanner } from './InstallBanner';
 import { PageSpinner } from './States';
@@ -50,13 +52,15 @@ export function AppShell() {
   ];
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [action, setAction] = useState<PluginActionInfo | null>(null);
+  const [actionOpen, setActionOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const wide = useMediaQuery(WIDE);
   const searchBar = useRef<HTMLButtonElement>(null);
-  const openFeedback = () => {
+  const openAction = (a: PluginActionInfo) => {
     setMenuOpen(false);
-    setFeedbackOpen(true);
+    setAction(a);
+    setActionOpen(true);
   };
   const notifications = useQuery({
     queryKey: ['notifications'],
@@ -204,7 +208,7 @@ export function AppShell() {
                 </nav>
                 <AppInfo
                   className="mt-auto border-t px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
-                  onFeedback={openFeedback}
+                  onAction={openAction}
                 />
               </SheetContent>
             </Sheet>
@@ -219,7 +223,7 @@ export function AppShell() {
       <main id="main" className="mx-auto max-w-6xl px-4 pt-6">
         <ErrorBoundary>
           <Outlet
-            context={{ openSearch: () => setSearchOpen(true), openFeedback } satisfies ShellContext}
+            context={{ openSearch: () => setSearchOpen(true), openAction } satisfies ShellContext}
           />
         </ErrorBoundary>
       </main>
@@ -232,13 +236,13 @@ export function AppShell() {
       )}
 
       <SearchCommand open={searchOpen} onOpenChange={setSearchOpen} anchor={searchBar} />
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      <PluginActionDialog action={action} open={actionOpen} onOpenChange={setActionOpen} />
     </div>
   );
 }
 
 export interface ShellContext {
   openSearch: () => void;
-  /** The feedback dialog lives in the shell, so it survives closing the menu. */
-  openFeedback: () => void;
+  /** Forms of plugin actions live in the shell, so they survive closing the menu. */
+  openAction: (action: PluginActionInfo) => void;
 }

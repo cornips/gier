@@ -54,13 +54,6 @@ import { markRunSeen, startDiscovery } from './services/discovery';
 import { notify } from './services/notify';
 import { RelayError } from '@gier/relay-protocol';
 import { relayClient, relaySubject, telegramMode } from './services/relay';
-import {
-  allowFeedback,
-  FEEDBACK_KINDS,
-  feedbackAvailable,
-  pseudonym,
-  sendFeedback,
-} from './services/feedback';
 import { APP_VERSION } from './version';
 import { historySince, listProducts, productDetail, visiblePoints } from './services/products';
 import { webSearch } from './services/search';
@@ -128,6 +121,8 @@ const idParam = (v: string) => {
 const ACTIVE_EVERY_MS = 3600_000;
 const NAV_ICONS = new Set(['puzzle', 'wallet', 'chart', 'shield', 'gift', 'settings']);
 const SLOTS = new Set(['product.history']);
+const ACTION_PLACES = new Set(['app.info']);
+const ACTION_ICONS = new Set(['message', 'puzzle', 'gift', 'shield']);
 
 export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
   const base = ctx.env.GIER_BASE_PATH;
@@ -196,6 +191,19 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
           })),
           entry: ui.entry && p.publicDir ? `${base}/plugins/${p.name}/${ui.entry}` : null,
           slots: (ui.slots ?? []).filter((s) => SLOTS.has(s)),
+          actions: (ui.actions ?? []).flatMap((a) =>
+            ACTION_PLACES.has(a.place) &&
+            /^[a-z0-9-]{1,40}$/.test(a.id) &&
+            a.form.post.startsWith('/')
+              ? [
+                  {
+                    ...a,
+                    icon: a.icon && ACTION_ICONS.has(a.icon) ? a.icon : 'puzzle',
+                    form: { ...a.form, post: `/plugins/${p.name}${a.form.post}` },
+                  },
+                ]
+              : [],
+          ),
           messages: ui.messages ?? {},
         },
       ];
@@ -223,39 +231,12 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
     return c.redirect(safe, 302);
   });
 
-  /** In-app feedback (alpha): one row in the configured Notion database. */
-  api.post('/feedback', async (c) => {
-    if (!feedbackAvailable(ctx)) return c.json({ error: 'feedback_unavailable' }, 503);
-    const body = z
-      .object({
-        kind: z.enum(FEEDBACK_KINDS),
-        message: z.string().trim().min(3).max(2000),
-        lang: z.enum(['en', 'nl']).default('en'),
-        context: z.record(z.string().max(60), z.string().max(300)).default({}),
-      })
-      .parse(await c.req.json());
-    // Who is signed in; only a keyed hash of it leaves this server. Without accounts, the email a
-    // proxy such as Cloudflare Access may add (not verified, only used to tell testers apart).
-    const user = multiUser(ctx)
-      ? me(c).email
-      : (c.req.header('cf-access-authenticated-user-email') ?? null);
-    if (!allowFeedback(pseudonym(ctx, user))) return c.json({ error: 'too_many_requests' }, 429);
-    try {
-      await sendFeedback(ctx, { ...body, user });
-      return c.json({ ok: true });
-    } catch (e) {
-      console.warn('Feedback to Notion failed', e);
-      return c.json({ error: 'feedback_failed' }, 502);
-    }
-  });
-
   api.get('/health', (c) =>
     c.json({
       ok: true,
       version: APP_VERSION,
       commit: ctx.env.GIER_COMMIT?.slice(0, 7) ?? null,
       features: {
-        feedback: feedbackAvailable(ctx),
         searxng: Boolean(ctx.env.SEARXNG_URL),
         brave: Boolean(ctx.env.BRAVE_API_KEY),
         ai: Boolean(ctx.env.ANTHROPIC_API_KEY),

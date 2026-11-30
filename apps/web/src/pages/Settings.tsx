@@ -75,7 +75,7 @@ const CHANNELS: { key: keyof Health['features']; label: string }[] = [
 ];
 
 export default function SettingsPage() {
-  const { openFeedback } = useOutletContext<ShellContext>();
+  const { openAction } = useOutletContext<ShellContext>();
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const [langChoice, setLangChoice] = useState<LanguageChoice>(languageChoice);
@@ -279,8 +279,8 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Alpha: feedback and the build version, only here. Tapping the version reloads everything. */}
-      <AppInfo className="flex flex-row flex-wrap items-center gap-2" onFeedback={openFeedback} />
+      {/* Plugin actions and the build version. Tapping the version reloads everything. */}
+      <AppInfo className="flex flex-row flex-wrap items-center gap-2" onAction={openAction} />
     </div>
   );
 }
