@@ -35,6 +35,13 @@ export const ACTION_ICONS: Record<string, LucideIcon> = {
 /** Path of a plugin screen in the app. */
 export const pluginPath = (name: string, path: string) => `/x/${name}/${path}`.replace(/\/$/, '');
 
+/** The plugin screen that takes the place of a built-in one ("stores", "costs"), if any. */
+export function replacement(plugins: PluginInfo[], screen: string) {
+  for (const p of plugins)
+    for (const n of p.nav) if (n.replaces === screen) return { plugin: p, item: n };
+  return null;
+}
+
 /** The label in the current language, English as the fallback. */
 export const pluginLabel = (label: Record<string, string>, lang: string) =>
   label[lang] ?? label.en ?? Object.values(label)[0] ?? '';

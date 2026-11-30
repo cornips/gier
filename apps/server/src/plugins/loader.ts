@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { Hono } from 'hono';
 import type { User } from '@gier/db';
 import type { Ctx } from '../context';
+import { publicDetail } from '../services/products';
 import { APP_VERSION } from '../version';
 import { Hooks, NO_HOOKS } from './hooks';
 
@@ -17,6 +18,11 @@ export interface PluginNavItem {
   label: Record<string, string>;
   /** One of: puzzle, wallet, chart, shield, gift, settings. */
   icon?: string;
+  /**
+   * Takes the place of a built-in screen: "stores" or "costs". Its menu item goes away and its
+   * address opens this screen instead. The first plugin that asks for a screen gets it.
+   */
+  replaces?: string;
 }
 
 /**
@@ -77,7 +83,8 @@ export interface PluginUi {
   nav?: PluginNavItem[];
   /**
    * ES module in the plugin's public folder that renders its screens, e.g. "app.js". It exports
-   * `mount(element, { api, path, lang, navigate })` and may return a function that cleans up.
+   * `mount(element, { api, appApi, path, lang, navigate, showProduct })` and may return a function
+   * that cleans up.
    */
   entry?: string;
   /**
@@ -102,6 +109,14 @@ export interface PluginApi {
   routes: Hono<PluginEnv>;
   /** A folder of its own next to the database, for files the plugin keeps. */
   dataDir: string;
+  /** Read-only views of Gier's own data, in the shape the web app uses. */
+  products: {
+    /**
+     * A product as every follower sees it: shared prices, history and advice, without anyone's
+     * personal settings. Null when it does not exist. Show it with `showProduct` in the web app.
+     */
+    view(productId: number): unknown;
+  };
   /** Adds the plugin to the web app; a function answers per person (or null for nothing). */
   ui(ui: PluginUi | ((user: User) => PluginUi | null)): void;
   log(...args: unknown[]): void;
@@ -162,6 +177,7 @@ export async function loadPlugins(
         hooks: scoped(hooks, name),
         routes: plugin.routes,
         dataDir,
+        products: { view: (id) => publicDetail(ctx, id) },
         ui: (ui) => {
           plugin.ui = typeof ui === 'function' ? ui : () => ui;
         },

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, type Location } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -6,6 +6,7 @@ import { PageSpinner } from './components/States';
 import { OverviewPage } from './pages/Overview';
 import { ProductDialog, ProductPage } from './pages/ProductDetail';
 import { useMediaQuery, WIDE } from './lib/media';
+import { pluginPath, replacement, usePlugins } from './lib/plugins';
 
 const WizardPage = lazy(() => import('./pages/Wizard'));
 const StoresPage = lazy(() => import('./pages/Stores'));
@@ -35,9 +36,9 @@ export function App() {
             <Route index element={<OverviewPage />} />
             <Route path="p/:id" element={<ProductPage />} />
             <Route path="track" element={<WizardPage />} />
-            <Route path="stores" element={<StoresPage />} />
+            <Route path="stores" element={<BuiltIn screen="stores" page={<StoresPage />} />} />
             <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="costs" element={<CostsPage />} />
+            <Route path="costs" element={<BuiltIn screen="costs" page={<CostsPage />} />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="x/:plugin/*" element={<PluginPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -51,4 +52,12 @@ export function App() {
       )}
     </ErrorBoundary>
   );
+}
+
+/** A built-in screen, or the plugin screen that takes its place (docs/plugins.md). */
+function BuiltIn({ screen, page }: { screen: string; page: ReactNode }) {
+  const plugins = usePlugins();
+  if (!plugins.loaded) return <PageSpinner />;
+  const r = replacement(plugins, screen);
+  return r ? <Navigate to={pluginPath(r.plugin.name, r.item.path)} replace /> : page;
 }

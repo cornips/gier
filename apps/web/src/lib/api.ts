@@ -97,6 +97,7 @@ export const api = {
   me: () => request<Me>('/me'),
   plugins: () => request<PluginInfo[]>('/plugins'),
   /** Sends a plugin form to the plugin's route (path from the plugin, under the API). */
+  pluginGet: <T>(path: string) => request<T>(path),
   pluginPost: (path: string, body: unknown) =>
     request<unknown>(path, { method: 'POST', json: body }),
   products: () => request<ProductSummary[]>('/products'),

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Bell, Coins, Menu, Settings, Store, type LucideIcon } from 'lucide-react';
+import { Bell, Coins, Menu, Package, Settings, Store, type LucideIcon } from 'lucide-react';
 import { AppInfo } from './AppInfo';
 import { PluginActionDialog } from './PluginActionDialog';
 import type { PluginActionInfo } from '@/lib/types';
@@ -15,14 +15,14 @@ import { Button } from './ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from './ui/sheet';
 import { api } from '@/lib/api';
-import { useMediaQuery, WIDE } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import { PLUGIN_ICONS, pluginLabel, pluginPath, usePlugins } from '@/lib/plugins';
+import type { PluginInfo } from '@/lib/types';
 
+/** Built-in screens in the menu, between Products and the plugin screens; Settings comes last. */
 const NAV = [
   { to: '/stores', key: 'stores', icon: Store },
   { to: '/costs', key: 'costs', icon: Coins },
-  { to: '/settings', key: 'settings', icon: Settings },
 ] as const;
 
 interface NavItem {
@@ -38,24 +38,27 @@ const Notifications = lazy(() =>
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const plugins = usePlugins();
-  // Plugin screens sit before Settings, which stays last.
+  const pluginItem = (p: PluginInfo, n: PluginInfo['nav'][number]): NavItem => ({
+    to: pluginPath(p.name, n.path),
+    label: pluginLabel(n.label, i18n.language),
+    icon: PLUGIN_ICONS[n.icon] ?? PLUGIN_ICONS.puzzle!,
+  });
+  // A plugin screen that replaces a built-in one takes its place; other plugin screens follow.
+  const replacing = new Map<string, NavItem>();
+  for (const p of plugins)
+    for (const n of p.nav)
+      if (n.replaces && !replacing.has(n.replaces)) replacing.set(n.replaces, pluginItem(p, n));
   const nav: NavItem[] = [
-    ...NAV.filter((n) => n.key !== 'settings').map((n) => ({ ...n, label: t(`nav.${n.key}`) })),
-    ...plugins.flatMap((p) =>
-      p.nav.map((n) => ({
-        to: pluginPath(p.name, n.path),
-        label: pluginLabel(n.label, i18n.language),
-        icon: PLUGIN_ICONS[n.icon] ?? PLUGIN_ICONS.puzzle!,
-      })),
-    ),
+    { to: '/', label: t('nav.products'), icon: Package },
+    ...NAV.map((n) => replacing.get(n.key) ?? { ...n, label: t(`nav.${n.key}`) }),
+    ...plugins.flatMap((p) => p.nav.filter((n) => !n.replaces).map((n) => pluginItem(p, n))),
     { to: '/settings', label: t('nav.settings'), icon: Settings },
-  ];
+  ].filter((item, i, all) => all.findIndex((x) => x.to === item.to) === i);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [action, setAction] = useState<PluginActionInfo | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const wide = useMediaQuery(WIDE);
   const searchBar = useRef<HTMLButtonElement>(null);
   const openAction = (a: PluginActionInfo) => {
     setMenuOpen(false);
@@ -148,31 +151,8 @@ export function AppShell() {
               className="mx-auto hidden min-w-0 max-w-xl md:flex"
             />
           )}
-          <nav
-            aria-label={t('common.mainMenu')}
-            className="ml-auto hidden items-center gap-1 md:flex"
-          >
-            {nav.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                title={label}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground lg:px-3',
-                    isActive && 'bg-secondary text-foreground',
-                  )
-                }
-              >
-                <Icon className="size-4" aria-hidden />
-                {/* Icons only until there is room for the labels next to the search bar. */}
-                <span className="sr-only lg:not-sr-only">{label}</span>
-              </NavLink>
-            ))}
-            {wide && bell}
-          </nav>
-          <div className="ml-auto flex items-center md:hidden">
-            {!wide && bell}
+          <div className="ml-auto flex items-center">
+            {bell}
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label={t('common.menu')}>
@@ -186,25 +166,23 @@ export function AppShell() {
                   </SheetTitle>
                 </SheetHeader>
                 <nav aria-label={t('common.mainMenu')} className="grid gap-1 px-4">
-                  {[{ to: '/', label: t('nav.products'), icon: Store }, ...nav].map(
-                    ({ to, label, icon: Icon }) => (
-                      <NavLink
-                        key={to}
-                        to={to}
-                        end
-                        onClick={() => setMenuOpen(false)}
-                        className={({ isActive }) =>
-                          cn(
-                            'flex items-center gap-3 rounded-lg px-3 py-3 font-medium',
-                            isActive ? 'bg-secondary' : 'hover:bg-accent',
-                          )
-                        }
-                      >
-                        <Icon className="size-4" aria-hidden />
-                        {label}
-                      </NavLink>
-                    ),
-                  )}
+                  {nav.map(({ to, label, icon: Icon }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={to === '/'}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-3 rounded-lg px-3 py-3 font-medium',
+                          isActive ? 'bg-secondary' : 'hover:bg-accent',
+                        )
+                      }
+                    >
+                      <Icon className="size-4" aria-hidden />
+                      {label}
+                    </NavLink>
+                  ))}
                 </nav>
                 <AppInfo
                   className="mt-auto border-t px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"

@@ -183,7 +183,13 @@ export interface PluginActionInfo {
 /** What a plugin adds to the app for the signed-in person (docs/plugins.md). */
 export interface PluginInfo {
   name: string;
-  nav: { path: string; label: Record<string, string>; icon: string }[];
+  nav: {
+    path: string;
+    label: Record<string, string>;
+    icon: string;
+    /** Built-in screen this one takes the place of: "stores" or "costs". */
+    replaces?: string;
+  }[];
   /** URL of the ES module that renders the plugin's screens; null = no screens. */
   entry: string | null;
   /** Places in the app where the plugin adds something (see PluginSlot). */

@@ -120,6 +120,8 @@ const idParam = (v: string) => {
 
 const ACTIVE_EVERY_MS = 3600_000;
 const NAV_ICONS = new Set(['puzzle', 'wallet', 'chart', 'shield', 'gift', 'settings']);
+/** Built-in screens a plugin screen may take the place of (docs/plugins.md). */
+const REPLACEABLE = new Set(['stores', 'costs']);
 const SLOTS = new Set(['product.history']);
 const ACTION_PLACES = new Set(['app.info']);
 const ACTION_ICONS = new Set(['message', 'puzzle', 'gift', 'shield']);
@@ -188,6 +190,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
             path: n.path.replace(/^\/+/, ''),
             label: n.label,
             icon: n.icon && NAV_ICONS.has(n.icon) ? n.icon : 'puzzle',
+            ...(n.replaces && REPLACEABLE.has(n.replaces) ? { replaces: n.replaces } : {}),
           })),
           entry: ui.entry && p.publicDir ? `${base}/plugins/${p.name}/${ui.entry}` : null,
           slots: (ui.slots ?? []).filter((s) => SLOTS.has(s)),

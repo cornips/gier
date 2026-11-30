@@ -111,12 +111,18 @@ function Stat({
   );
 }
 
-function ProductView({
+/**
+ * A product as its follower sees it. `readOnly` leaves out everything that changes it or is personal:
+ * actions, alerts, adding stores and plugin pieces (used for previews, e.g. by plugins).
+ */
+export function ProductView({
   product: p,
   variant,
+  readOnly = false,
 }: {
   product: ProductDetail;
   variant: 'dialog' | 'page';
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -173,7 +179,7 @@ function ProductView({
 
   return (
     <article className={cn('grid grid-cols-1 gap-6', variant === 'dialog' ? 'p-5 sm:p-6' : 'pb-8')}>
-      {variant === 'page' && (
+      {variant === 'page' && !readOnly && (
         <Link
           to="/"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -212,7 +218,7 @@ function ProductView({
               .join(' · ')}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className={cn('flex shrink-0 items-center gap-1', readOnly && 'hidden')}>
           {variant === 'dialog' && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -288,7 +294,9 @@ function ProductView({
                 </Suspense>
               </TabsContent>
             </Tabs>
-            <PluginSlot name="product.history" productId={p.id} onRefresh={refresh} />
+            {!readOnly && (
+              <PluginSlot name="product.history" productId={p.id} onRefresh={refresh} />
+            )}
           </section>
 
           <section aria-labelledby="h-stores" className="grid grid-cols-1 gap-3">
@@ -303,12 +311,12 @@ function ProductView({
                   l={l}
                   lowest={l.id === lowestListing?.id}
                   compareUnit={p.compareUnit}
-                  onToggle={(active) => toggle.mutate({ id: l.id, active })}
+                  onToggle={readOnly ? undefined : (active) => toggle.mutate({ id: l.id, active })}
                 />
               ))}
             </ul>
             <form
-              className="flex flex-col gap-2 sm:flex-row"
+              className={cn('flex flex-col gap-2 sm:flex-row', readOnly && 'hidden')}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (isUrl(storeUrl)) addStore.mutate();
@@ -338,7 +346,7 @@ function ProductView({
               <h2 id="h-advice" className="flex items-center gap-2 font-semibold">
                 <Sparkles className="size-4" aria-hidden /> {t('detail.advice')}
               </h2>
-              {p.aiBudgetTier !== 'none' && (
+              {p.aiBudgetTier !== 'none' && !readOnly && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -370,12 +378,14 @@ function ProductView({
             </p>
           </section>
 
-          <section aria-labelledby="h-alerts" className="rounded-2xl border bg-card p-4">
-            <h2 id="h-alerts" className="mb-1 font-semibold">
-              {t('detail.alerts')}
-            </h2>
-            <AlertsEditor product={p} />
-          </section>
+          {!readOnly && (
+            <section aria-labelledby="h-alerts" className="rounded-2xl border bg-card p-4">
+              <h2 id="h-alerts" className="mb-1 font-semibold">
+                {t('detail.alerts')}
+              </h2>
+              <AlertsEditor product={p} />
+            </section>
+          )}
 
           {p.changes.length > 0 && (
             <section aria-labelledby="h-changes" className="rounded-2xl border bg-card p-4">

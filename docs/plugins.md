@@ -28,9 +28,12 @@ build an image `FROM ghcr.io/cornips/gier` that copies plugins into `/app/plugin
 ```js
 export default (gier) => {
   // gier.name, gier.version, gier.ctx (env, db, now), gier.hooks, gier.routes, gier.dataDir,
-  // gier.ui(), gier.log()
+  // gier.products, gier.ui(), gier.log()
 };
 ```
+
+`gier.products.view(id)` gives a product as every follower sees it (shared prices, history and
+advice, nobody's personal settings), in the shape the web app uses, or `null`.
 
 Packages that Gier itself uses (`hono`, `drizzle-orm`, `zod`, `@gier/db`) can be imported; anything
 else must be bundled into the plugin.
@@ -88,16 +91,22 @@ gier.ui((user) => ({
 Return `null` to show nothing to that person. Icons: `puzzle`, `wallet`, `chart`, `shield`, `gift`,
 `settings`.
 
+A menu item with `replaces: 'stores'` or `replaces: 'costs'` takes the place of that built-in screen:
+the built-in item leaves the menu and its address opens the plugin screen.
+
 The app opens a menu item at `/x/<name>/<path>` and loads `entry` as an ES module:
 
 ```js
-export function mount(element, { api, path, lang, navigate }) {
+export function mount(element, { api, appApi, path, lang, navigate, showProduct }) {
   element.textContent = `Hello from ${api}, screen ${path}`;
   return () => {}; // optional clean-up
 }
 ```
 
-`api` is the plugin's route prefix, `navigate('other')` opens another screen of the plugin. The CSS
+`api` is the plugin's route prefix and `appApi` Gier's own (to read, for example, `/costs`).
+`navigate('other')` opens another screen of the plugin. `showProduct('/view/12')` loads a product
+from that route of the plugin (for instance `gier.products.view`) and shows it read-only in the app's
+own product view. The CSS
 variables of the app (`--card`, `--border`, `--muted-foreground` and so on) are available for a look
 that matches.
 

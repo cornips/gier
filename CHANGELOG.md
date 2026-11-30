@@ -2,6 +2,9 @@
 
 ## 0.1.0 — unreleased
 
+- The menu is the same on every screen size: a menu button with Products, Stores, Costs and Settings.
+- Plugins can take the place of the Stores or Costs screen, show a product read-only in the app's own
+  product view, and read Gier's API from their screens (docs/plugins.md).
 - Plugins can add actions: a button at the bottom of the menu and of Settings that opens a small form, rendered by
   the app (docs/plugins.md). The built-in "Send feedback" to Notion for the alpha test is gone, with `NOTION_TOKEN`,
   `NOTION_FEEDBACK_DATABASE_ID` and `GIER_INSTANCE_NAME`.

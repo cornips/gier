@@ -63,9 +63,17 @@ export default (gier) => {
   gier.routes.get('/hello', (c) =>
     c.json({ hello: c.get('user').id, name: gier.name, version: gier.version }),
   );
+  gier.routes.get('/view/:id', (c) => {
+    const view = gier.products.view(Number(c.req.param('id')));
+    return view ? c.json(view) : c.json({ error: 'not_found' }, 404);
+  });
   gier.hooks.filter('ai.allow', () => 'no_credit');
   gier.ui((user) => ({
-    nav: [{ path: '/overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'rocket' }],
+    nav: [
+      { path: '/overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'rocket' },
+      { path: 'money', label: { en: 'Money' }, icon: 'wallet', replaces: 'costs' },
+      { path: 'nope', label: { en: 'Nope' }, replaces: 'settings' },
+    ],
     entry: 'app.js',
     slots: ['product.history', 'nowhere'],
     actions: [
@@ -103,7 +111,11 @@ describe('plugins', () => {
     expect(list).toEqual([
       {
         name: 'demo',
-        nav: [{ path: 'overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'puzzle' }],
+        nav: [
+          { path: 'overview', label: { en: 'Demo', nl: 'Demo' }, icon: 'puzzle' },
+          { path: 'money', label: { en: 'Money' }, icon: 'wallet', replaces: 'costs' },
+          { path: 'nope', label: { en: 'Nope' }, icon: 'puzzle' },
+        ],
         entry: '/gier/plugins/demo/app.js',
         slots: ['product.history'],
         actions: [
@@ -127,6 +139,19 @@ describe('plugins', () => {
     ]);
     const hello = await (await app.request('/gier/api/plugins/demo/hello')).json();
     expect(hello).toEqual({ hello: defaultUser(ctx).id, name: 'demo', version: APP_VERSION });
+    const [product] = ctx.db
+      .insert(products)
+      .values({ name: 'Kettle', fingerprint: fingerprintFromTitle('Weber kettle 57 cm') })
+      .returning()
+      .all();
+    const view = (await (
+      await app.request(`/gier/api/plugins/demo/view/${product!.id}`)
+    ).json()) as {
+      name: string;
+      alertRules: unknown[];
+    };
+    expect(view.name).toBe('Kettle');
+    expect((await app.request('/gier/api/plugins/demo/view/999')).status).toBe(404);
     const file = await app.request('/gier/plugins/demo/app.js');
     expect(file.status).toBe(200);
     expect(await file.text()).toContain('mount');
