@@ -36,6 +36,7 @@ import {
 import { hooksOf, type Ctx } from './context';
 import type { LoadedPlugin } from './plugins/loader';
 import { generateAdvice } from './services/advice';
+import { addListing, fingerprintSchema } from './services/catalogue';
 import { AiUnavailable, proposeFingerprint } from './services/ai';
 import { proxyImage, referenceImage } from './services/images';
 import { createDefaultAlerts } from './services/alerts';
@@ -68,26 +69,6 @@ type AppEnv = { Variables: { user: User } };
 
 /** Token problems a new sign-in fixes; anything else is a configuration problem (no login loop). */
 const SIGN_IN_AGAIN = new Set(['no_token', 'no_identity', 'expired', 'not_yet_valid']);
-
-const fingerprintSchema = z.object({
-  title: z.string().min(1),
-  brand: z.string().nullish(),
-  line: z.string().nullish(),
-  form: z.string().nullish(),
-  quantity: z
-    .object({
-      packCount: z.number().int().min(1),
-      amount: z.number().positive(),
-      unit: z.enum(['ml', 'g', 'piece']),
-    })
-    .nullish(),
-  gtin: z.string().nullish(),
-  model: z.string().nullish(),
-  locked: z.array(z.enum(['brand', 'line', 'form', 'quantity', 'model'])).default([]),
-  allowMultipack: z.boolean().default(true),
-  compareUnit: z.enum(['piece', 'per100']).default('piece'),
-  exclude: z.array(z.string()).default([]),
-});
 
 const createProductSchema = z.object({
   name: z.string().min(1),
@@ -458,15 +439,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
     const id = watched(c)?.productId;
     if (!id) return notFound(c);
     const { url } = z.object({ url: z.string().url() }).parse(await c.req.json());
-    const store = ensureStore(ctx, url, 'doubt');
-    const [listing] = ctx.db
-      .insert(listings)
-      .values({ productId: id, storeId: store.id, url })
-      .onConflictDoUpdate({ target: [listings.productId, listings.url], set: { active: true } })
-      .returning()
-      .all();
-    const outcome = await checkListing(ctx, listing!);
-    return c.json({ listing, outcome }, 201);
+    return c.json(await addListing(ctx, id, url), 201);
   });
 
   api.post('/products/:id/exclude', async (c) => {

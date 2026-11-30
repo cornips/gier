@@ -94,7 +94,9 @@ export function queriesFor(fp: Fingerprint, userQuery: string): string[] {
   ]
     .filter(Boolean)
     .join(' ');
-  const name = base.trim() || fp.title || userQuery;
+  // Without a product line, brand and form alone ("paste", "Lancôme crème") lose what the product
+  // is; the name says more.
+  const name = (fp.line ? base.trim() : '') || fp.title || userQuery;
   const qs = [name, `${name} kopen`];
   if (fp.gtin) qs.unshift(fp.gtin);
   else if (fp.model) qs.unshift(`${fp.brand ?? ''} ${fp.model}`.trim());

@@ -4,6 +4,14 @@ import { pathToFileURL } from 'node:url';
 import { Hono } from 'hono';
 import type { User } from '@gier/db';
 import type { Ctx } from '../context';
+import {
+  addListing,
+  mergeProducts,
+  rediscover,
+  removeProduct,
+  updateIdentity,
+  type IdentityPatch,
+} from '../services/catalogue';
 import { publicDetail } from '../services/products';
 import { APP_VERSION } from '../version';
 import { Hooks, NO_HOOKS } from './hooks';
@@ -116,6 +124,16 @@ export interface PluginApi {
      * personal settings. Null when it does not exist. Show it with `showProduct` in the web app.
      */
     view(productId: number): unknown;
+    /** Changes name, category and fingerprint (what discovery and matching look for). */
+    update(productId: number, patch: IdentityPatch): unknown;
+    /** Adds a store page by hand and reads its price once. */
+    addListing(productId: number, url: string): Promise<unknown>;
+    /** Searches stores again as Gier's own run, optionally with another search text. Run id. */
+    rediscover(productId: number, query?: string): number | null;
+    /** Folds a duplicate into another product, with its followers, stores and history. */
+    merge(fromId: number, intoId: number): boolean;
+    /** Removes a product nobody follows, not even from an archive. */
+    remove(productId: number): boolean;
   };
   /** Adds the plugin to the web app; a function answers per person (or null for nothing). */
   ui(ui: PluginUi | ((user: User) => PluginUi | null)): void;
@@ -177,7 +195,14 @@ export async function loadPlugins(
         hooks: scoped(hooks, name),
         routes: plugin.routes,
         dataDir,
-        products: { view: (id) => publicDetail(ctx, id) },
+        products: {
+          view: (id) => publicDetail(ctx, id),
+          update: (id, patch) => updateIdentity(ctx, id, patch),
+          addListing: (id, url) => addListing(ctx, id, url),
+          rediscover: (id, query) => rediscover(ctx, id, query),
+          merge: (from, into) => mergeProducts(ctx, from, into),
+          remove: (id) => removeProduct(ctx, id),
+        },
         ui: (ui) => {
           plugin.ui = typeof ui === 'function' ? ui : () => ui;
         },

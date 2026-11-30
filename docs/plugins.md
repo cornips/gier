@@ -32,8 +32,17 @@ export default (gier) => {
 };
 ```
 
-`gier.products.view(id)` gives a product as every follower sees it (shared prices, history and
-advice, nobody's personal settings), in the shape the web app uses, or `null`.
+`gier.products` keeps the shared catalogue right:
+
+- `view(id)`: a product as every follower sees it (shared prices, history and advice, nobody's
+  personal settings), in the shape the web app uses, or `null`.
+- `update(id, { name, category, fingerprint })`: what the product is; discovery and matching use the
+  fingerprint (brand, line, form, quantity, model, GTIN, locked fields).
+- `addListing(id, url)`: a store page added by hand, its price read once.
+- `rediscover(id, query?)`: a new store search as Gier's own run (nobody charged or notified).
+- `merge(fromId, intoId)`: folds a duplicate into another product with its followers, stores and
+  history.
+- `remove(id)`: removes a product nobody follows, not even from an archive.
 
 Packages that Gier itself uses (`hono`, `drizzle-orm`, `zod`, `@gier/db`) can be imported; anything
 else must be bundled into the plugin.

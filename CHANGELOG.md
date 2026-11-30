@@ -2,6 +2,10 @@
 
 ## 0.1.0 — unreleased
 
+- Discovery searches for a product's name when it has no product line, instead of brand and form alone
+  ("Vogelpindakaas" no longer becomes a search for "paste").
+- Plugins can correct the shared catalogue: change what a product is, add a store page, search again,
+  fold duplicates together and remove products nobody follows (docs/plugins.md).
 - The menu is the same on every screen size: a menu button with Products, Stores, Costs and Settings.
 - Plugins can take the place of the Stores or Costs screen, show a product read-only in the app's own
   product view, and read Gier's API from their screens (docs/plugins.md).
