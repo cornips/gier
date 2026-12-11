@@ -27,9 +27,10 @@ With accounts (`GIER_AUTH`), ntfy and Home Assistant belong to one person:
 
 ## Other
 
-| Feature                                                            | Variables                                                                 |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Accounts behind Cloudflare Access or your own proxy (ADR-017)      | `GIER_AUTH`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `GIER_AUTH_HEADER` |
-| Daily database copy for your backups                               | `BACKUP_KEEP_DAYS`                                                        |
-| Address used in notification links, and a base path behind a proxy | `GIER_PUBLIC_URL`, `GIER_BASE_PATH`                                       |
-| Plugins ([plugins.md](plugins.md))                                 | `GIER_PLUGINS_DIR`                                                        |
+| Feature                                                                                                                                                                | Variables                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Accounts behind Cloudflare Access or your own proxy (ADR-017)                                                                                                          | `GIER_AUTH`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `GIER_AUTH_HEADER` |
+| Daily database copy for your backups                                                                                                                                   | `BACKUP_KEEP_DAYS`                                                        |
+| Address used in notification links, and a base path behind a proxy                                                                                                     | `GIER_PUBLIC_URL`, `GIER_BASE_PATH`                                       |
+| Plugins ([plugins.md](plugins.md))                                                                                                                                     | `GIER_PLUGINS_DIR`                                                        |
+| The country you shop in (default NL). Shops with a version per country under one domain, such as `/de-en/` and `/nl-en/`, are only followed in this country's version. | `GIER_COUNTRY`                                                            |

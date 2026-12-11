@@ -29,12 +29,13 @@ import {
 import type { Ctx } from '../context';
 import { AiUnavailable, judgeDoubtfulMatches } from './ai';
 import { fetchOffer, recordObservation } from './checker';
+import { pageText, rememberVat } from './vat';
 import { notify, notifyWatchers } from './notify';
 import { cookiesOf, sessionOf } from './store-sessions';
 import { asUser } from './users';
 import { domainAgeDays } from './rdap';
 import { webSearch } from './search';
-import { ensureStore } from './stores';
+import { ensureStore, skipReason } from './stores';
 import { storeSearch } from './store-search';
 import { translator } from '../i18n';
 
@@ -66,11 +67,6 @@ const NOT_SHOPS = [
 
 export const MAX_FOLLOW = 20;
 
-const stripTags = (html: string) =>
-  html
-    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
 const MAX_PAGES = 30;
 /** Known stores asked through their own search, and through site: queries in batches. */
 const MAX_STORE_SEARCHES = 6;
@@ -253,6 +249,8 @@ export async function runDiscovery(
     for (const h of hits) {
       const d = domainOf(h.url);
       if (!d || NOT_SHOPS.includes(d) || blocked.has(d) || urls.has(h.url)) continue;
+      // Another country's version of a shop, or a URL part the user skips for this store.
+      if (skipReason(ctx, h.url, byDomain(d))) continue;
       if ((perDomain.get(d) ?? 0) >= max) continue;
       perDomain.set(d, (perDomain.get(d) ?? 0) + 1);
       urls.set(h.url, d);
@@ -324,7 +322,7 @@ export async function runDiscovery(
         }));
         if (error && (store || error !== 'no_price'))
           unread.push({ url, domain: domainOf(url), reason: error });
-        return { url, store, offer, text: html ? stripTags(html).slice(-20_000) : '', error };
+        return { url, store, offer, text: html ? pageText(html).slice(-20_000) : '', error };
       }),
     );
   const known = (u: string) => Boolean(byDomain(domainOf(u))?.isFixed);
@@ -510,6 +508,8 @@ export async function runDiscovery(
     for (const c of toFollow) {
       const store = c._store ?? ensureStore(ctx, c.url, 'trusted');
       if (!c._store) newStores += 1;
+      // A shop new to Gier had no store yet when its page was read: remember what it said about VAT.
+      if (!c._store && c._offer) rememberVat(ctx, store, c._offer);
       const exists = ctx.db
         .select()
         .from(listings)

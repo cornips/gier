@@ -290,7 +290,29 @@
     "loyaltyCard": "Ik heb de klantenkaart van deze winkel",
     "card": "Klantenkaart",
     "filter": "Filter",
-    "searchPlaceholder": "Zoek winkel…"
+    "searchPlaceholder": "Zoek winkel…",
+    "settings": {
+      "open": "Instellingen voor {{store}}",
+      "title": "Instellingen",
+      "heading": "{{store}}",
+      "saved": "Opgeslagen",
+      "savedStopped_one": "Opgeslagen. Gier volgt {{count}} productpagina niet meer.",
+      "savedStopped_other": "Opgeslagen. Gier volgt {{count}} productpagina’s niet meer."
+    },
+    "vat": {
+      "label": "Prijzen zijn exclusief btw",
+      "hint": "Gier telt er 21% btw bij op, zodat je vergelijkt wat je echt betaalt. Opgeslagen prijzen van deze winkel worden meteen omgerekend; prijzen die je zelf invulde blijven zoals ze zijn.",
+      "on": "Prijzen excl. btw, Gier telt 21% erbij op",
+      "detected": "zelf herkend",
+      "detectedHint": "Gier zag op een productpagina de prijs zonder en met btw naast elkaar en heeft dit zelf aangezet. Klopt het niet, zet het dan uit.",
+      "check": "Noemt ‘excl. btw’: controleer de prijzen",
+      "checkHint": "Een productpagina van deze winkel noemde ‘excl. btw’, maar liet niet zien welke prijs welke is. Kijk op de site en vink dit aan als de prijzen zonder btw zijn."
+    },
+    "skip": {
+      "label": "Deze URL-delen overslaan",
+      "hint": "Eén per regel, bijvoorbeeld /de-en/ voor een landversie waar je niet kunt bestellen. Versies van een winkel voor een ander land dan waar je winkelt, slaat Gier al vanzelf over."
+    },
+    "exVat": "Excl. btw"
   },
   "notifications": {
     "title": "Meldingen",

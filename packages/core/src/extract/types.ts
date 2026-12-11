@@ -31,6 +31,12 @@ export interface ExtractedOffer {
   size: string | null;
   /** Multi-buy promotions shown for this product (1+1 gratis, 2e halve prijs, …). */
   promotions: Promotion[];
+  /** Structured data on VAT (schema.org valueAddedTaxIncluded); null when the page does not say. */
+  vatIncluded: boolean | null;
+  /** Set by Gier when it added VAT to a price shown without it. */
+  vatAdded?: boolean;
+  /** Set by Gier when the page mentions "excl. btw" without showing which price is which. */
+  vatSuspected?: boolean;
 }
 
 export interface SelectorConfig {

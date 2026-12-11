@@ -175,6 +175,8 @@ export const pricePoints = sqliteTable(
     source: text('source', { enum: ['read', 'manual'] })
       .notNull()
       .default('read'),
+    /** Gier added VAT to a price the shop showed without it; lets a store's history be converted back. */
+    vatAdded: integer('vat_added', { mode: 'boolean' }).notNull().default(false),
     /** Read with this user's store login: only they see it. Null = public price, seen by everyone. */
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
   },

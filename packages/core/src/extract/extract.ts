@@ -82,6 +82,7 @@ interface OfferPick {
   shipping: Cents | null;
   reference: Cents | null;
   referenceType: ReferenceType;
+  vatIncluded: boolean | null;
 }
 
 function priceTypeToReference(priceType: string | null): ReferenceType | null {
@@ -92,6 +93,12 @@ function priceTypeToReference(priceType: string | null): ReferenceType | null {
   return null;
 }
 
+function vatFlag(v: unknown): boolean | null {
+  if (v === true || v === 'true' || v === 'True') return true;
+  if (v === false || v === 'false' || v === 'False') return false;
+  return null;
+}
+
 function pickOffer(offers: Json[]): OfferPick | null {
   let best: OfferPick | null = null;
   for (const offer of offers) {
@@ -99,6 +106,7 @@ function pickOffer(offers: Json[]): OfferPick | null {
     let price = parsePrice(str(offer.price) ?? str(offer.lowPrice));
     let reference: Cents | null = null;
     let referenceType: ReferenceType = 'none';
+    let vatIncluded = vatFlag(offer.valueAddedTaxIncluded);
     for (const spec of specs) {
       const kind = priceTypeToReference(str(spec.priceType));
       const value = parsePrice(str(spec.price));
@@ -108,6 +116,7 @@ function pickOffer(offers: Json[]): OfferPick | null {
       } else if (!kind && value && price === null) {
         price = value;
       }
+      if (!kind) vatIncluded ??= vatFlag(spec.valueAddedTaxIncluded);
     }
     if (price === null) continue;
     const shippingSpec = asArray(offer.shippingDetails as Json | Json[])[0];
@@ -120,6 +129,7 @@ function pickOffer(offers: Json[]): OfferPick | null {
       shipping: shippingRate ? parsePrice(str(shippingRate.value)) : null,
       reference,
       referenceType,
+      vatIncluded,
     };
     if (!best || (pick.price! < best.price! && pick.availability !== 'out_of_stock')) best = pick;
   }
@@ -161,6 +171,7 @@ function fromJsonLd($: CheerioAPI): Partial<ExtractedOffer> | null {
       shippingCents: offer.shipping,
       referenceCents: offer.reference,
       referenceType: offer.referenceType,
+      vatIncluded: offer.vatIncluded,
       method: 'jsonld',
     };
   }
@@ -367,6 +378,7 @@ const EMPTY: Omit<ExtractedOffer, 'url'> = {
   titles: [],
   size: null,
   promotions: [],
+  vatIncluded: null,
 };
 
 const defined = <T extends object>(o: T): Partial<T> =>

@@ -13,7 +13,7 @@ import { runDueChecks } from './services/checker';
 import { sendDigestIfDue } from './services/digest';
 import { discoveryDue, failInterruptedRuns, startDiscovery } from './services/discovery';
 import { snapshotIfDue } from './services/backup';
-import { seedStores } from './services/stores';
+import { seedStores, stopSkippedListings } from './services/stores';
 import { exitOnSignals, waitUntil } from './lib/shutdown';
 import { Hooks } from './plugins/hooks';
 import { loadPlugins } from './plugins/loader';
@@ -35,6 +35,10 @@ const plugins = await loadPlugins(ctx);
 
 const added = seedStores(ctx);
 if (added) console.log(`Seeded ${added} fixed stores`);
+// Shop versions for another country, or URL parts the user skips: stop following those.
+const skipped = stopSkippedListings(ctx);
+if (skipped)
+  console.log(`Stopped following ${skipped} listing(s) for another country or a skipped URL`);
 // A restart ends every discovery that was still running.
 failInterruptedRuns(ctx);
 

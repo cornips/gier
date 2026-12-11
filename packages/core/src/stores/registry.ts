@@ -35,8 +35,20 @@ export interface StoreRules {
   /** Brand shops are only searched when the product brand matches. */
   brands?: string[];
   requiresLogin?: boolean;
-  /** Prices on the site exclude VAT (wholesale). */
+  /**
+   * Prices on the site exclude VAT (wholesale, business shops): Gier adds it. true/false is a choice
+   * (by the user or the registry); unset = Gier decides per page from what the page says.
+   */
   pricesExcludeVat?: boolean;
+  /** Who set pricesExcludeVat: Gier itself from clear evidence on the pages, or the user. */
+  vatSource?: 'detected' | 'user';
+  /** A page mentioned "excl. btw" without showing which price is which: worth a look. */
+  vatSuspected?: boolean;
+  /**
+   * Parts of a URL to skip for this store, e.g. "/de-en/" for a country version you cannot order from.
+   * Versions for another country than GIER_COUNTRY are skipped without this.
+   */
+  skipUrlParts?: string[];
   /** Page where the login handoff starts (ADR-014). Defaults to the store's home page. */
   loginUrl?: string;
   /** Mostly physical store; online assortment is limited. */

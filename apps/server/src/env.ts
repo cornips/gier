@@ -19,6 +19,16 @@ const schema = z.object({
   /** Secret for encrypting stored shop sessions (32+ characters). Generated into the data folder when unset. */
   GIER_SECRET: z.string().min(16).default('development-secret-change-me'),
   DATABASE_FILE: z.string().default('./data/gier.db'),
+  /**
+   * The country you shop in (two letters). Shops with a version per country under one domain, such as
+   * /de-en/ and /nl-en/, are only followed in this country's version: the others have other prices and
+   * often do not deliver here.
+   */
+  GIER_COUNTRY: z
+    .string()
+    .regex(/^[A-Za-z]{2}$/)
+    .default('NL')
+    .transform((v) => v.toUpperCase()),
   /** Language for notifications until the web app reports the user's language (en, nl). */
   GIER_LANGUAGE: z.enum(['en', 'nl']).default('en'),
   /** Directory with the built web app; served under the base path. */

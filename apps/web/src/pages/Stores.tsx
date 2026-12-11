@@ -15,8 +15,10 @@ import {
   Loader2,
   Plus,
   Send,
+  Settings,
   SlidersHorizontal,
 } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError } from '@/lib/api';
 import type { StoreRow, Trust } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -35,7 +37,7 @@ import { ErrorState, PageSpinner } from '@/components/States';
 import { cn } from '@/lib/utils';
 import { STORES_REVIEWED } from './Welcome';
 
-type Filter = 'all' | 'fixed' | 'learned' | 'doubt' | 'blocked' | 'card' | 'login';
+type Filter = 'all' | 'fixed' | 'learned' | 'doubt' | 'blocked' | 'card' | 'login' | 'exVat';
 const FILTERS: Record<Filter, (s: StoreRow) => boolean> = {
   all: () => true,
   fixed: (s) => s.isFixed,
@@ -44,6 +46,7 @@ const FILTERS: Record<Filter, (s: StoreRow) => boolean> = {
   blocked: (s) => s.trust === 'blocked',
   card: (s) => Boolean(s.rules?.loyaltyCard),
   login: (s) => s.requiresLogin,
+  exVat: (s) => Boolean(s.rules?.pricesExcludeVat || s.rules?.vatSuspected),
 };
 const TRUST_STYLE: Record<Trust, string> = {
   trusted: 'bg-prey/50',
@@ -112,6 +115,18 @@ export default function StoresPage() {
         {s.hasSession ? t('stores.loggedIn') : t('stores.loginNeeded')}
       </span>
     );
+  const [settings, setSettings] = useState<StoreRow | null>(null);
+  const settingsButton = (s: StoreRow) => (
+    <Button
+      size="icon"
+      variant="ghost"
+      onClick={() => setSettings(s)}
+      aria-label={t('stores.settings.open', { store: s.name })}
+      title={t('stores.settings.title')}
+    >
+      <Settings />
+    </Button>
+  );
   const loginButton = (s: StoreRow) =>
     s.requiresLogin && (
       <Button size="sm" variant="outline" onClick={() => setLogin(s)}>
@@ -216,8 +231,12 @@ export default function StoresPage() {
                   {s.domain ?? '–'} · {t(`stores.origin.${s.origin}`)}
                 </p>
               </div>
-              {trustLabel(s)}
+              <div className="flex shrink-0 items-center gap-1">
+                {trustLabel(s)}
+                {settingsButton(s)}
+              </div>
             </div>
+            <VatState store={s} />
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="tabular">
                 {t('stores.productsCount', { count: s.products })}
@@ -267,6 +286,7 @@ export default function StoresPage() {
                     {s.domain} · {t(`stores.origin.${s.origin}`)}
                   </p>
                   <LoyaltyCard store={s} />
+                  <VatState store={s} />
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -291,7 +311,10 @@ export default function StoresPage() {
                   <PreferenceInput store={s} />
                 </td>
                 <td className="px-4 py-3">
-                  <div className="flex justify-end">{loginButton(s)}</div>
+                  <div className="flex items-center justify-end gap-1">
+                    {loginButton(s)}
+                    {settingsButton(s)}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -300,8 +323,121 @@ export default function StoresPage() {
       </div>
 
       {login && <LoginDialog store={login} onClose={() => setLogin(null)} />}
+      {settings && <StoreSettingsDialog store={settings} onClose={() => setSettings(null)} />}
       <AddStoreDialog open={adding} onClose={() => setAdding(false)} />
     </div>
+  );
+}
+
+/** Prices without VAT: on (Gier adds 21%), or a page hinted at it and the store is worth a look. */
+function VatState({ store }: { store: StoreRow }) {
+  const { t } = useTranslation();
+  if (store.rules?.pricesExcludeVat)
+    return (
+      <p className="mt-1 text-xs text-muted-foreground">
+        {t('stores.vat.on')}
+        {store.rules.vatSource === 'detected' && ` · ${t('stores.vat.detected')}`}
+      </p>
+    );
+  if (store.rules?.vatSuspected && store.rules.pricesExcludeVat === undefined)
+    return (
+      <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">{t('stores.vat.check')}</p>
+    );
+  return null;
+}
+
+/**
+ * Settings that change which prices Gier takes from a store: prices without VAT (converted, history
+ * included) and URL parts to skip, such as a country version you cannot order from.
+ */
+function StoreSettingsDialog({ store, onClose }: { store: StoreRow; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const initialVat = Boolean(store.rules?.pricesExcludeVat);
+  const initialParts = ((store.rules?.skipUrlParts as string[] | undefined) ?? []).join('\n');
+  const [vat, setVat] = useState(initialVat);
+  const [parts, setParts] = useState(initialParts);
+  const save = useMutation({
+    mutationFn: () =>
+      api.updateStore(store.id, {
+        ...(vat !== initialVat || store.rules?.vatSuspected ? { pricesExcludeVat: vat } : {}),
+        ...(parts !== initialParts
+          ? {
+              skipUrlParts: parts
+                .split(/\n|,/)
+                .map((p) => p.trim())
+                .filter((p) => p.length >= 2),
+            }
+          : {}),
+      }),
+    onSuccess: (res) => {
+      toast.success(
+        res.stopped
+          ? t('stores.settings.savedStopped', { count: res.stopped })
+          : t('stores.settings.saved'),
+      );
+      for (const key of ['stores', 'products', 'product'])
+        void qc.invalidateQueries({ queryKey: [key] });
+      onClose();
+    },
+    onError: (e) => toast.error(String(e)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('stores.settings.heading', { store: store.name })}</DialogTitle>
+          <DialogDescription>{store.domain}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <div className="grid gap-1.5">
+            <label className="flex items-start gap-2 text-sm font-medium">
+              <Checkbox
+                checked={vat}
+                onCheckedChange={(v) => setVat(v === true)}
+                className="mt-0.5"
+              />
+              {t('stores.vat.label')}
+            </label>
+            <p className="pl-6 text-xs text-muted-foreground">{t('stores.vat.hint')}</p>
+            {store.rules?.vatSource === 'detected' && initialVat && (
+              <p className="pl-6 text-xs text-muted-foreground">{t('stores.vat.detectedHint')}</p>
+            )}
+            {Boolean(store.rules?.vatSuspected) && store.rules?.pricesExcludeVat === undefined && (
+              <p className="pl-6 text-xs text-amber-800 dark:text-amber-300">
+                {t('stores.vat.checkHint')}
+              </p>
+            )}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="skip-parts">{t('stores.skip.label')}</Label>
+            <Textarea
+              id="skip-parts"
+              value={parts}
+              onChange={(e) => setParts(e.target.value)}
+              placeholder="/de-en/"
+              rows={3}
+              className="font-mono text-sm"
+            />
+            <p className="text-xs text-muted-foreground">{t('stores.skip.hint')}</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending && <Loader2 className="animate-spin" />} {t('common.save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

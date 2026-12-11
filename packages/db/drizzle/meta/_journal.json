@@ -43,6 +43,13 @@
       "when": 1795950469374,
       "tag": "0005_manual_price",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797013184551,
+      "tag": "0006_vat_added",
+      "breakpoints": true
     }
   ]
 }

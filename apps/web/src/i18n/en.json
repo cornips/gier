@@ -290,7 +290,29 @@
     "loyaltyCard": "I have this store's loyalty card",
     "card": "Loyalty card",
     "filter": "Filter",
-    "searchPlaceholder": "Search stores…"
+    "searchPlaceholder": "Search stores…",
+    "settings": {
+      "open": "Settings for {{store}}",
+      "title": "Settings",
+      "heading": "{{store}}",
+      "saved": "Saved",
+      "savedStopped_one": "Saved. Gier no longer follows {{count}} product page.",
+      "savedStopped_other": "Saved. Gier no longer follows {{count}} product pages."
+    },
+    "vat": {
+      "label": "Prices exclude VAT",
+      "hint": "Gier adds 21% VAT, so you compare what you actually pay. Stored prices from this store are converted right away; prices you typed in yourself stay as they are.",
+      "on": "Prices excl. VAT, Gier adds 21%",
+      "detected": "recognised by Gier",
+      "detectedHint": "Gier saw the price with and without VAT side by side on a product page and switched this on itself. If that is wrong, switch it off.",
+      "check": "Mentions “excl. VAT”: check the prices",
+      "checkHint": "A product page of this store mentioned “excl. VAT” without showing which price is which. Check the site and tick this if its prices are without VAT."
+    },
+    "skip": {
+      "label": "Skip these URL parts",
+      "hint": "One per line, for example /de-en/ for a country version you cannot order from. Versions of a shop for another country than the one you shop in are skipped already."
+    },
+    "exVat": "Excl. VAT"
   },
   "notifications": {
     "title": "Notifications",

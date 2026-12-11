@@ -175,8 +175,10 @@ export const api = {
       preferenceThresholdPct: number;
       loginUrl: string | null;
       loyaltyCard: boolean;
+      pricesExcludeVat: boolean;
+      skipUrlParts: string[];
     }>,
-  ) => request<{ ok: true }>(`/stores/${id}`, { method: 'PATCH', json: patch }),
+  ) => request<{ ok: true; stopped: number }>(`/stores/${id}`, { method: 'PATCH', json: patch }),
   startLogin: (id: number, loginUrl?: string) =>
     request<Handoff>(`/stores/${id}/login`, { method: 'POST', json: loginUrl ? { loginUrl } : {} }),
   handoff: (id: string) => request<Handoff>(`/handoffs/${id}`),

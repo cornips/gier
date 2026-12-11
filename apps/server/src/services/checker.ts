@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, exists, gte, isNull, lte, or } from 'drizzle-orm';
 import {
-  addVat,
   DAY,
   domainOf,
   extractOffer,
@@ -23,6 +22,7 @@ import {
 } from '@gier/db';
 import { hooksOf, type Ctx } from '../context';
 import { evaluateAlerts } from './alerts';
+import { normalizeVat, pageText } from './vat';
 import { cookieHeader, renderHtml, type StoredCookie } from './browser-run';
 import { notify, notifyWatchers } from './notify';
 import { asVerdictSeries, loadSeries, toPricePoint } from './products';
@@ -68,10 +68,11 @@ export async function fetchOffer(
       html,
       error: res.blocked ? 'blocked' : res.ok ? 'no_price' : `http_${res.status}`,
     };
-  return { offer, html };
+  // Every price Gier reads is what you pay: with VAT (shops for businesses show it without).
+  return { offer: normalizeVat(ctx, offer, store, html ? pageText(html) : ''), html };
 }
 
-/** Applies store rules from the registry (ADR-013): seller restrictions and VAT conversion. */
+/** Applies store rules from the registry (ADR-013): seller restrictions. VAT is done in fetchOffer. */
 export function applyStoreRules(
   offer: ExtractedOffer,
   store: Store,
@@ -83,15 +84,6 @@ export function applyStoreRules(
     !offer.sellerName.toLowerCase().includes(rules.soldByOnly.toLowerCase())
   ) {
     if (!rules.partnersAsFallback) return { offer, rejected: `seller:${offer.sellerName}` };
-  }
-  if (rules.pricesExcludeVat && offer.priceCents) {
-    return {
-      offer: {
-        ...offer,
-        priceCents: addVat(offer.priceCents),
-        referenceCents: offer.referenceCents ? addVat(offer.referenceCents) : null,
-      },
-    };
   }
   return { offer };
 }
@@ -166,6 +158,7 @@ const rowFrom = (listing: Listing, o: ExtractedOffer, at: Date) => ({
   claimedDiscountPct: o.claimedDiscountPct,
   dealLabel: o.dealLabel,
   promotions: o.promotions?.length ? o.promotions : null,
+  vatAdded: o.vatAdded ?? false,
 });
 
 /** What one user sees of a product, for alerts before and after a check. */

@@ -58,7 +58,8 @@ import { relayClient, relaySubject, telegramMode } from './services/relay';
 import { APP_VERSION } from './version';
 import { historySince, listProducts, productDetail, visiblePoints } from './services/products';
 import { webSearch } from './services/search';
-import { ensureStore } from './services/stores';
+import { ensureStore, stopSkippedListings } from './services/stores';
+import { setStoreVat } from './services/vat';
 import { forgetSession, sessionOf } from './services/store-sessions';
 import { identify, type Identity } from './services/identity';
 import { asUser, follow, multiUser, watchOf } from './services/users';
@@ -818,9 +819,20 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
         loginUrl: z.string().url().nullish(),
         /** The user has this store's loyalty card: card-only promotions count. */
         loyaltyCard: z.boolean().optional(),
+        /** Prices on the site are without VAT: Gier adds it and converts the stored prices. */
+        pricesExcludeVat: z.boolean().optional(),
+        /** URL parts to skip for this store, e.g. "/de-en/". */
+        skipUrlParts: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
       })
       .parse(await c.req.json());
-    const { preferenceThresholdPct, loginUrl, loyaltyCard, ...fields } = body;
+    const {
+      preferenceThresholdPct,
+      loginUrl,
+      loyaltyCard,
+      pricesExcludeVat,
+      skipUrlParts,
+      ...fields
+    } = body;
     const store = ctx.db.select().from(stores).where(eq(stores.id, id)).get();
     if (!store) return c.json({ error: 'not_found' }, 404);
     if (loginUrl && domainOf(loginUrl) !== store.domain)
@@ -836,12 +848,21 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
             ...(loginUrl === undefined ? {} : { loginUrl: loginUrl ?? undefined }),
             ...(loyaltyCard === undefined ? {} : { loyaltyCard: loyaltyCard || undefined }),
           };
-    ctx.db
-      .update(stores)
-      .set({ ...(fields as Partial<typeof stores.$inferInsert>), ...(rules ? { rules } : {}) })
-      .where(eq(stores.id, id))
-      .run();
-    return c.json({ ok: true });
+    const parts = skipUrlParts?.filter((p, i, all) => all.indexOf(p) === i);
+    const set = { ...(fields as Partial<typeof stores.$inferInsert>), ...(rules ? { rules } : {}) };
+    if (Object.keys(set).length) ctx.db.update(stores).set(set).where(eq(stores.id, id)).run();
+    if (parts !== undefined) {
+      const fresh = ctx.db.select().from(stores).where(eq(stores.id, id)).get()!;
+      ctx.db
+        .update(stores)
+        .set({ rules: { ...(fresh.rules ?? {}), skipUrlParts: parts.length ? parts : undefined } })
+        .where(eq(stores.id, id))
+        .run();
+    }
+    // Converts this store's stored prices too, so its history never mixes with and without VAT.
+    if (pricesExcludeVat !== undefined) setStoreVat(ctx, store, pricesExcludeVat, 'user');
+    const stopped = parts !== undefined ? stopSkippedListings(ctx, id) : 0;
+    return c.json({ ok: true, stopped });
   });
 
   api.post('/stores/:id/login', async (c) => {
