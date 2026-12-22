@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { fingerprintFromTitle } from '@gier/core';
 import { aiCalls, alerts, listings, products, stores, users, watches } from '@gier/db';
-import { mergeProducts, removeProduct, updateIdentity } from '../src/services/catalogue';
+import {
+  mergeProducts,
+  removeProduct,
+  setListingActive,
+  updateIdentity,
+} from '../src/services/catalogue';
+import { publicDetail } from '../src/services/products';
 import { queriesFor } from '../src/services/discovery';
 import { makeCtx } from './helpers';
 
@@ -126,5 +132,25 @@ describe('catalogue', () => {
       .run();
     expect(removeProduct(ctx, kept.id)).toBe(false);
     expect(removeProduct(ctx, orphan.id)).toBe(true);
+  });
+
+  it('shows a switched-off store page and switches it back on', () => {
+    const { ctx, product, listing } = setup();
+    const p = product('Syoss Max Hold Haarspray 300 ml');
+    const l = listing(p.id, 'https://shop.test/syoss');
+    expect(setListingActive(ctx, l.id, false)).toBe(true);
+    const off = publicDetail(ctx, p.id) as { listings: unknown[]; inactiveListings: unknown[] };
+    expect(off.listings).toEqual([]);
+    expect(off.inactiveListings).toEqual([
+      { id: l.id, url: 'https://shop.test/syoss', title: null, storeName: 'Shop', lastError: null },
+    ]);
+    expect(setListingActive(ctx, l.id, true)).toBe(true);
+    const on = publicDetail(ctx, p.id) as {
+      listings: { id: number }[];
+      inactiveListings: unknown[];
+    };
+    expect(on.listings.map((x) => x.id)).toEqual([l.id]);
+    expect(on.inactiveListings).toEqual([]);
+    expect(setListingActive(ctx, 999, true)).toBe(false);
   });
 });

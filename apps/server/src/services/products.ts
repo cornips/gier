@@ -389,6 +389,20 @@ function buildDetail(ctx: Ctx, productId: number, viewer: number | null, watch: 
       points: s.unitPoints.map((p) => ({ at: p.at.toISOString(), cents: p.priceCents })),
     })),
     listings: listingViews(series, now),
+    /** Store pages that are switched off: no checks, no prices, not in the chart. */
+    inactiveListings: ctx.db
+      .select({
+        id: listings.id,
+        url: listings.url,
+        title: listings.title,
+        storeName: stores.name,
+        lastError: listings.lastError,
+      })
+      .from(listings)
+      .innerJoin(stores, eq(listings.storeId, stores.id))
+      .where(and(eq(listings.productId, productId), eq(listings.active, false)))
+      .orderBy(asc(stores.name))
+      .all(),
     changes,
     alertRules:
       viewer == null

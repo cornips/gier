@@ -2,6 +2,8 @@
 
 ## 0.1.0 — unreleased
 
+- A store page that is switched off stays visible on the product ("1 store is off") and can be switched
+  on again. Plugins get `gier.products.setListingActive`.
 - Discovery searches for a product's name when it has no product line, instead of brand and form alone
   ("Vogelpindakaas" no longer becomes a search for "paste").
 - Plugins can correct the shared catalogue: change what a product is, add a store page, search again,

@@ -39,6 +39,7 @@ export default (gier) => {
 - `update(id, { name, category, fingerprint })`: what the product is; discovery and matching use the
   fingerprint (brand, line, form, quantity, model, GTIN, locked fields).
 - `addListing(id, url)`: a store page added by hand, its price read once.
+- `setListingActive(listingId, active)`: switches a store page on or off.
 - `rediscover(id, query?)`: a new store search as Gier's own run (nobody charged or notified).
 - `merge(fromId, intoId)`: folds a duplicate into another product with its followers, stores and
   history.

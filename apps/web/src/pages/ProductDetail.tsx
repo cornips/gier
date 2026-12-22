@@ -21,6 +21,7 @@ import type { ProductDetail } from '@/lib/types';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   DropdownMenu,
@@ -325,6 +326,44 @@ export function ProductView({
                 />
               ))}
             </ul>
+            {!readOnly && p.inactiveListings.length > 0 && (
+              <details className="rounded-xl border px-3 py-2">
+                <summary className="cursor-pointer text-sm text-muted-foreground">
+                  {t('detail.inactiveStores', { count: p.inactiveListings.length })}
+                </summary>
+                <ul className="mt-2 grid gap-2">
+                  {p.inactiveListings.map((l) => (
+                    <li key={l.id} className="flex min-w-0 items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <a
+                          href={l.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
+                          {l.storeName}
+                        </a>
+                        <p
+                          className="truncate text-xs text-muted-foreground"
+                          title={l.title ?? l.url}
+                        >
+                          {l.title ?? l.url}
+                        </p>
+                      </div>
+                      <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                        {t('common.off')}
+                        <Switch
+                          checked={false}
+                          disabled={toggle.isPending}
+                          onCheckedChange={(on) => on && toggle.mutate({ id: l.id, active: true })}
+                          aria-label={t('detail.followStore', { store: l.storeName })}
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <form
               className={cn('flex flex-col gap-2 sm:flex-row', readOnly && 'hidden')}
               onSubmit={(e) => {
