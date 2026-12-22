@@ -2,6 +2,12 @@
 
 ## 0.1.0 — unreleased
 
+- Pages with several versions of a product (bol's pack sizes): Gier takes the price of the version the page is
+  about instead of the cheapest one, and removes the wrong prices it stored before.
+- Searches keep the scent, flavour or colour of a product ("Extra Fresh"), and other varieties of the same line are
+  no longer followed as if they were the same.
+- When a shop has the same product in a pack that is cheaper per item, Gier finds and follows that one.
+- A page added by hand gets its pack size, so the price per item is right.
 - Discovery searches for a product's name when it has no product line, instead of brand and form alone
   ("Vogelpindakaas" no longer becomes a search for "paste").
 - Plugins can correct the shared catalogue: change what a product is, add a store page, search again,

@@ -1,6 +1,8 @@
 import { load, type CheerioAPI } from 'cheerio';
 import { parsePrice, type Cents } from '../money';
 import { parsePromotion, promotionKey, type Promotion } from '../deal/promotion';
+import { normalize } from '../text';
+import { isThisPage, type VariantKeys } from './variants';
 import type { Availability, ExtractedOffer, ReferenceType, SelectorConfig } from './types';
 
 type Json = Record<string, unknown>;
@@ -12,6 +14,10 @@ const str = (v: unknown): string | null => {
   if (typeof v === 'number') return String(v);
   if (v && typeof v === 'object' && 'name' in v) return str((v as Json).name);
   return null;
+};
+const imageOf = (node: Json): string | null => {
+  const image = asArray(node.image as string | Json | (string | Json)[])[0];
+  return image && typeof image === 'object' ? str(image.url) : str(image);
 };
 const isType = (node: Json, type: string) =>
   asArray(node['@type'] as string | string[]).some(
@@ -136,46 +142,114 @@ function pickOffer(offers: Json[]): OfferPick | null {
   return best;
 }
 
-function fromJsonLd($: CheerioAPI): Partial<ExtractedOffer> | null {
+const offersOf = (product: Json) =>
+  asArray(product.offers as Json | Json[]).flatMap((o) =>
+    isType(o, 'AggregateOffer') && o.offers ? asArray(o.offers as Json | Json[]) : [o],
+  );
+
+const gtinOf = (product: Json) =>
+  (
+    str(product.gtin13) ??
+    str(product.gtin) ??
+    str(product.gtin14) ??
+    str(product.gtin12) ??
+    str(product.gtin8)
+  )?.replace(/\D/g, '') || null;
+
+const variantKeys = (product: Json): VariantKeys => ({
+  url: str(product.url) ?? str(asArray(product.offers as Json | Json[])[0]?.url),
+  ids: [str(product.productID), str(product.sku), str(product['@id'])?.split(/[#/=]/).pop()].filter(
+    (v): v is string => Boolean(v),
+  ),
+});
+
+interface Priced {
+  product: Json;
+  offer: OfferPick;
+}
+
+const priced = (nodes: Json[]): Priced[] =>
+  nodes.flatMap((product) => {
+    const offer = pickOffer(offersOf(product));
+    return offer ? [{ product, offer }] : [];
+  });
+
+/**
+ * The version a page with several versions is about: by address or product number, else by the page
+ * heading. A page for the whole group shows its first version that is in stock.
+ */
+function ownVariant(variants: Priced[], url: string, heading: string): Priced {
+  const same = variants.filter((v) => isThisPage(variantKeys(v.product), url));
+  if (same.length === 1) return same[0]!;
+  const named = (same.length ? same : variants).filter(
+    (v) => heading && normalize(str(v.product.name) ?? '') === normalize(heading),
+  );
+  if (named.length === 1) return named[0]!;
+  const rest = same.length ? same : variants;
+  return rest.find((v) => v.offer.availability !== 'out_of_stock') ?? rest[0]!;
+}
+
+function fromJsonLd($: CheerioAPI, url: string): Partial<ExtractedOffer> | null {
   const nodes = parseJsonLd($);
   const products = nodes.filter((n) => isType(n, 'Product') || isType(n, 'ProductGroup'));
   for (const product of products) {
-    const offers = asArray(product.offers as Json | Json[]).flatMap((o) =>
-      isType(o, 'AggregateOffer') && o.offers ? asArray(o.offers as Json | Json[]) : [o],
-    );
-    const offer = pickOffer(offers);
-    if (!offer) continue;
-    const gtin =
-      str(product.gtin13) ??
-      str(product.gtin) ??
-      str(product.gtin14) ??
-      str(product.gtin12) ??
-      str(product.gtin8);
-    const description = str(product.description);
-    const size =
-      str(product.size) ??
-      str((product.weight as Json | undefined)?.value) ??
-      (description && description.length <= 40 && SIZE_HINT.test(description) ? description : null);
-    return {
-      name: str(product.name),
-      size,
-      brand: str(product.brand),
-      gtin: gtin ? gtin.replace(/\D/g, '') || null : null,
-      mpn: str(product.mpn),
-      sku: str(product.sku),
-      image: str(asArray(product.image as string | string[])[0]),
-      priceCents: offer.price,
-      currency: offer.currency,
-      availability: offer.availability,
-      sellerName: offer.seller,
-      shippingCents: offer.shipping,
-      referenceCents: offer.reference,
-      referenceType: offer.referenceType,
-      vatIncluded: offer.vatIncluded,
-      method: 'jsonld',
-    };
+    const variants = priced(asArray(product.hasVariant as Json | Json[]));
+    if (variants.length) {
+      // Never the group's own "from" price: that is the cheapest version, often a smaller pack.
+      const own = ownVariant(variants, url, $('h1').first().text().trim());
+      return {
+        ...offerFrom(own.product, own.offer, product),
+        group: {
+          name: str(product.name),
+          ownCents: own.offer.price!,
+          lowCents: pickOffer(offersOf(product))?.price ?? null,
+          variants: variants.flatMap((v) => {
+            const href = str(v.product.url);
+            if (v === own || !href || !URL.canParse(href, url)) return [];
+            return [
+              {
+                url: new URL(href, url).toString(),
+                name: str(v.product.name),
+                brand: str(v.product.brand) ?? str(product.brand),
+                gtin: gtinOf(v.product),
+                priceCents: v.offer.price!,
+                inStock: v.offer.availability !== 'out_of_stock',
+              },
+            ];
+          }),
+        },
+      };
+    }
+    const offer = pickOffer(offersOf(product));
+    if (offer) return offerFrom(product, offer);
   }
   return null;
+}
+
+function offerFrom(product: Json, offer: OfferPick, group?: Json): Partial<ExtractedOffer> {
+  const description = str(product.description);
+  const size =
+    str(product.size) ??
+    str((product.weight as Json | undefined)?.value) ??
+    (description && description.length <= 40 && SIZE_HINT.test(description) ? description : null);
+  return {
+    name: str(product.name) ?? str(group?.name),
+    size,
+    brand: str(product.brand) ?? str(group?.brand),
+    gtin: gtinOf(product),
+    mpn: str(product.mpn),
+    sku: str(product.sku),
+    image: imageOf(product) ?? (group ? imageOf(group) : null),
+    priceCents: offer.price,
+    currency: offer.currency,
+    availability: offer.availability,
+    sellerName: offer.seller,
+    shippingCents: offer.shipping,
+    referenceCents: offer.reference,
+    referenceType: offer.referenceType,
+    vatIncluded: offer.vatIncluded,
+    method: 'jsonld',
+  };
 }
 
 function fromMicrodata($: CheerioAPI): Partial<ExtractedOffer> | null {
@@ -396,7 +470,7 @@ export function extractOffer(
   selectors?: SelectorConfig,
 ): ExtractedOffer {
   const $ = load(html);
-  const base = fromJsonLd($) ?? fromMicrodata($) ?? {};
+  const base = fromJsonLd($, url) ?? fromMicrodata($) ?? {};
   const fromSel = selectors ? fromSelectors($, selectors) : {};
   const merged: ExtractedOffer = { ...EMPTY, url, ...defined(base), ...defined(fromSel) };
   if (!merged.name)

@@ -17,6 +17,7 @@ export const fingerprintSchema = z.object({
   brand: z.string().nullish(),
   line: z.string().nullish(),
   form: z.string().nullish(),
+  variety: z.string().nullish(),
   quantity: z
     .object({
       packCount: z.number().int().min(1),
@@ -26,7 +27,7 @@ export const fingerprintSchema = z.object({
     .nullish(),
   gtin: z.string().nullish(),
   model: z.string().nullish(),
-  locked: z.array(z.enum(['brand', 'line', 'form', 'quantity', 'model'])).default([]),
+  locked: z.array(z.enum(['brand', 'line', 'form', 'variety', 'quantity', 'model'])).default([]),
   allowMultipack: z.boolean().default(true),
   compareUnit: z.enum(['piece', 'per100']).default('piece'),
   exclude: z.array(z.string()).default([]),

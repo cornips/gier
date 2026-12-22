@@ -149,6 +149,7 @@
     "attrsHint": "Locked attributes must match at every store. Tap to loosen.",
     "brand": "Brand",
     "line": "Line",
+    "variety": "Variety",
     "form": "Form",
     "quantity": "Size",
     "model": "Model",
