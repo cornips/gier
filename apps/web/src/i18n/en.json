@@ -291,6 +291,8 @@
     },
     "loginPageEdit": "Change the page where the login starts",
     "loyaltyCard": "I have this store's loyalty card",
+    "member": "I have {{name}}",
+    "memberFreeShipping": "I have {{name}} (no delivery costs)",
     "card": "Loyalty card",
     "filter": "Filter",
     "searchPlaceholder": "Search stores…",

@@ -444,7 +444,10 @@ function StoreSettingsDialog({ store, onClose }: { store: StoreRow; onClose: () 
 /** Store kinds that usually run a loyalty card with card-only deals. */
 const CARD_STORES = ['drugstore', 'perfumery', 'supermarket', 'department', 'health', 'discounter'];
 
-/** "I have this card": card-only multi-buy deals then count in prices and alerts. */
+/**
+ * "I have this card" (or membership, such as bol Select): card-only multi-buy deals and free delivery
+ * then count in prices and alerts.
+ */
 function LoyaltyCard({ store }: { store: StoreRow }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -458,7 +461,8 @@ function LoyaltyCard({ store }: { store: StoreRow }) {
     },
     onError: (e) => toast.error(String(e)),
   });
-  if (!checked && !CARD_STORES.includes(store.category)) return null;
+  const { membership } = store;
+  if (!checked && !membership && !CARD_STORES.includes(store.category)) return null;
   return (
     <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
       <Checkbox
@@ -466,7 +470,11 @@ function LoyaltyCard({ store }: { store: StoreRow }) {
         onCheckedChange={(v) => save.mutate(v === true)}
         disabled={save.isPending}
       />
-      {t('stores.loyaltyCard')}
+      {membership
+        ? t(membership.freeShipping ? 'stores.memberFreeShipping' : 'stores.member', {
+            name: membership.name,
+          })
+        : t('stores.loyaltyCard')}
     </label>
   );
 }

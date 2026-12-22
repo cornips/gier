@@ -37,7 +37,7 @@ import { cookiesOf, sessionOf } from './store-sessions';
 import { asUser } from './users';
 import { domainAgeDays } from './rdap';
 import { webSearch } from './search';
-import { ensureStore, skipReason } from './stores';
+import { ensureStore, freeShipping, skipReason } from './stores';
 import { storeSearch } from './store-search';
 import { cheaperVersions } from './variants';
 import { translator } from '../i18n';
@@ -468,9 +468,11 @@ export async function runDiscovery(
 
   // 4. Trust. The outlier check uses the regular price per item; ranking uses the price with the best
   // promotion the user can actually use.
+  const shipping = (r: (typeof matched)[number]) =>
+    freeShipping(r.store) ? 0 : r.offer!.shippingCents;
   const unit = (r: (typeof matched)[number]) =>
     unitPrice(
-      r.offer!.priceCents! + (r.offer!.shippingCents ?? 0),
+      r.offer!.priceCents! + (shipping(r) ?? 0),
       {
         ...r.match.quantity,
         amount: fp.quantity?.amount ?? r.match.quantity.amount,
@@ -539,7 +541,7 @@ export async function runDiscovery(
       title: m.offer!.name,
       priceCents: m.offer!.priceCents,
       unitPriceCents: promo?.unitCents ?? regular,
-      shippingCents: m.offer!.shippingCents,
+      shippingCents: shipping(m),
       packCount: m.match.quantity.packCount,
       match: verdict,
       matchReasons: reasons,

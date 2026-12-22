@@ -291,6 +291,8 @@
     },
     "loginPageEdit": "Wijzig de pagina waar het inloggen begint",
     "loyaltyCard": "Ik heb de klantenkaart van deze winkel",
+    "member": "Ik heb {{name}}",
+    "memberFreeShipping": "Ik heb {{name}} (geen verzendkosten)",
     "card": "Klantenkaart",
     "filter": "Filter",
     "searchPlaceholder": "Zoek winkel…",
