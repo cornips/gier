@@ -9,6 +9,7 @@ import {
   defaultExclusions,
   domainOf,
   fingerprintFromTitle,
+  membershipOf,
   GLOBAL_CAP_EUR,
   recordExclusion,
   TIER_CAP_EUR,
@@ -785,6 +786,8 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
     return c.json(
       rows.map((s) => ({
         ...s,
+        // Shown instead of "loyalty card" for stores with a membership.
+        membership: membershipOf(s.domain),
         // Your own login (ADR-017).
         hasSession: mine.has(s.id),
         products: counts.find((x) => x.storeId === s.id)?.n ?? 0,
@@ -819,7 +822,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
         preferenceThresholdPct: z.number().min(0).max(50).optional(),
         /** ADR-014: page where the login handoff starts; must be on the store's own domain. */
         loginUrl: z.string().url().nullish(),
-        /** The user has this store's loyalty card: card-only promotions count. */
+        /** The user has this store's loyalty card or membership: its deals and free delivery count. */
         loyaltyCard: z.boolean().optional(),
         /** Prices on the site are without VAT: Gier adds it and converts the stored prices. */
         pricesExcludeVat: z.boolean().optional(),

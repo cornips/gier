@@ -266,6 +266,8 @@ export interface StoreRow {
   needsResearch: boolean;
   domainAgeDays: number | null;
   products: number;
+  /** A membership in place of a loyalty card, such as bol Select. */
+  membership?: { name: string; freeShipping?: boolean } | null;
   rules: Record<string, unknown> | null;
 }
 

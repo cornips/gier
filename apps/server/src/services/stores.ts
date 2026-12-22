@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { domainOf, FIXED_STORES, isOtherCountry, matchesSkipPart } from '@gier/core';
+import { domainOf, FIXED_STORES, isOtherCountry, matchesSkipPart, membershipOf } from '@gier/core';
 import { listings, stores, type Store } from '@gier/db';
 import type { Ctx } from '../context';
 
@@ -122,3 +122,7 @@ export function stopSkippedListings(ctx: Ctx, storeId?: number): number {
   }
   return stopped;
 }
+
+/** Whether delivery from this store is free for the user because of their membership (bol Select). */
+export const freeShipping = (store: Pick<Store, 'domain' | 'rules'> | null): boolean =>
+  Boolean(store?.rules?.loyaltyCard && membershipOf(store.domain)?.freeShipping);

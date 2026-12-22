@@ -53,7 +53,10 @@ export interface StoreRules {
   loginUrl?: string;
   /** Mostly physical store; online assortment is limited. */
   limitedOnline?: boolean;
-  /** The user has this store's loyalty card, so card-only promotions count (set by the user). */
+  /**
+   * The user has this store's loyalty card or membership (set by the user): card-only promotions
+   * count, and delivery is free when the membership includes it.
+   */
   loyaltyCard?: boolean;
   /** The store's own product search, used next to web search so known stores are never missed. */
   search?: StoreSearch;
@@ -118,10 +121,18 @@ export function storeCategoriesFor(
   return hit ? ['marketplace', ...hit[1]] : null;
 }
 
+/** A membership that takes the place of a loyalty card, such as bol's Select. */
+export interface StoreMembership {
+  name: string;
+  /** Members pay no delivery costs, also below the shop's minimum order. */
+  freeShipping?: boolean;
+}
+
 export interface StoreSeed {
   name: string;
   domain: string | null;
   category: StoreCategory;
+  membership?: StoreMembership;
   rules?: StoreRules;
   verify?: boolean;
 }
@@ -131,6 +142,8 @@ export const FIXED_STORES: StoreSeed[] = [
     name: 'bol',
     domain: 'bol.com',
     category: 'marketplace',
+    // Delivery below € 25 costs € 2.99 for what bol sells itself; partners include it in the price.
+    membership: { name: 'bol Select', freeShipping: true },
     rules: { soldByOnly: 'bol', partnersAsFallback: true },
   },
   {
@@ -235,6 +248,10 @@ export const FIXED_STORES: StoreSeed[] = [
   { name: 'Nike', domain: 'nike.com', category: 'brand', rules: { brands: ['Nike', 'Jordan'] } },
   { name: 'Van Haren', domain: 'vanharen.nl', category: 'shoes' },
 ];
+
+/** The membership a known store offers, if any. */
+export const membershipOf = (domain: string | null | undefined): StoreMembership | null =>
+  (domain && FIXED_STORES.find((s) => s.domain === domain)?.membership) || null;
 
 /** Registrable domain of a URL ("www.bol.com" → "bol.com", "shop.example.co.uk" → "example.co.uk"). */
 export function domainOf(url: string): string | null {

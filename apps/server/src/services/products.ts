@@ -31,6 +31,7 @@ import {
   type Watch,
 } from '@gier/db';
 import { hooksOf, type Ctx } from '../context';
+import { freeShipping } from './stores';
 import { watchOf } from './users';
 
 export const toPricePoint = (r: PricePointRow): PricePoint => ({
@@ -50,7 +51,7 @@ export interface ListingSeries {
   product: Product;
   listing: Listing;
   store: Store;
-  /** Raw observations as shown by the shop. */
+  /** Observations as shown by the shop, without delivery costs a membership takes away. */
   points: PricePoint[];
   /**
    * Pay price per compare unit: multipacks divided, shipping included, and the best multi-buy
@@ -141,6 +142,7 @@ export function loadSeries(ctx: Ctx, product: Product, viewer: number | null): L
         (r) => firstOwn === undefined || r.userId != null || r.observedAt.getTime() < firstOwn,
       )
       .map(toPricePoint)
+      .map((p) => (freeShipping(store) ? { ...p, shippingCents: 0 } : p))
       // Applied to history too, so a wrong deal also leaves past lows and verdicts.
       .map((p) => ({ ...p, promotions: usablePromotions(p.promotions, filter) }));
     return {
