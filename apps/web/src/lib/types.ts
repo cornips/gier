@@ -93,6 +93,14 @@ export interface AlertRule {
 }
 
 export interface ProductDetail extends ProductSummary {
+  /** Store pages that are switched off; switching one on brings it back into `listings`. */
+  inactiveListings: {
+    id: number;
+    url: string;
+    title: string | null;
+    storeName: string;
+    lastError: string | null;
+  }[];
   fingerprint: Fingerprint;
   gtin: string | null;
   notes: string | null;

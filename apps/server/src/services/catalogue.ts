@@ -79,6 +79,13 @@ export async function addListing(ctx: Ctx, productId: number, url: string) {
   return { listing: listing!, outcome };
 }
 
+/** Switches a store page on or off for everyone who follows the product. False: no such page. */
+export function setListingActive(ctx: Ctx, listingId: number, active: boolean) {
+  return (
+    ctx.db.update(listings).set({ active }).where(eq(listings.id, listingId)).run().changes > 0
+  );
+}
+
 /**
  * Searches stores for a product again, as Gier's own run (no one is charged or notified), optionally
  * with another search text. Trusted matches are followed.

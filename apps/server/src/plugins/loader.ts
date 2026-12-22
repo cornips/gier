@@ -7,6 +7,7 @@ import type { Ctx } from '../context';
 import {
   addListing,
   mergeProducts,
+  setListingActive,
   rediscover,
   removeProduct,
   updateIdentity,
@@ -128,6 +129,8 @@ export interface PluginApi {
     update(productId: number, patch: IdentityPatch): unknown;
     /** Adds a store page by hand and reads its price once. */
     addListing(productId: number, url: string): Promise<unknown>;
+    /** Switches a store page on or off. False when there is no such page. */
+    setListingActive(listingId: number, active: boolean): boolean;
     /** Searches stores again as Gier's own run, optionally with another search text. Run id. */
     rediscover(productId: number, query?: string): number | null;
     /** Folds a duplicate into another product, with its followers, stores and history. */
@@ -199,6 +202,7 @@ export async function loadPlugins(
           view: (id) => publicDetail(ctx, id),
           update: (id, patch) => updateIdentity(ctx, id, patch),
           addListing: (id, url) => addListing(ctx, id, url),
+          setListingActive: (id, active) => setListingActive(ctx, id, active),
           rediscover: (id, query) => rediscover(ctx, id, query),
           merge: (from, into) => mergeProducts(ctx, from, into),
           remove: (id) => removeProduct(ctx, id),
