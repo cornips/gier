@@ -60,6 +60,7 @@ import { historySince, listProducts, productDetail, visiblePoints } from './serv
 import { webSearch } from './services/search';
 import { ensureStore, stopSkippedListings } from './services/stores';
 import { setStoreVat } from './services/vat';
+import { packCountOf } from './services/variants';
 import { forgetSession, sessionOf } from './services/store-sessions';
 import { identify, type Identity } from './services/identity';
 import { asUser, follow, multiUser, watchOf } from './services/users';
@@ -362,6 +363,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
         storeId: store.id,
         url,
         title: offer.name,
+        packCount: packCountOf(offer),
         lastCheckedAt: ctx.now(),
       })
       .returning()

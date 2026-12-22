@@ -1,5 +1,6 @@
 import type { Cents } from '../money';
 import type { Promotion } from '../deal/promotion';
+import type { OfferGroup } from './variants';
 
 /** What kind of reference price a shop shows next to the selling price (ADR-010). */
 export type ReferenceType = 'was' | 'list' | 'usual' | 'none';
@@ -31,6 +32,8 @@ export interface ExtractedOffer {
   size: string | null;
   /** Multi-buy promotions shown for this product (1+1 gratis, 2e halve prijs, …). */
   promotions: Promotion[];
+  /** Set when the page lists several versions (sizes, packs) next to the one it is about. */
+  group?: OfferGroup | null;
   /** Structured data on VAT (schema.org valueAddedTaxIncluded); null when the page does not say. */
   vatIncluded: boolean | null;
   /** Set by Gier when it added VAT to a price shown without it. */

@@ -20,11 +20,16 @@ export interface Fingerprint {
   brand?: string | null;
   line?: string | null;
   form?: string | null;
+  /**
+   * What sets this product apart within its line: scent, flavour, colour or strength ("Extra Fresh").
+   * Null when there is none; undefined for products from before Gier kept it.
+   */
+  variety?: string | null;
   quantity?: Quantity | null;
   gtin?: string | null;
   model?: string | null;
-  /** Attribute keys that must match: 'brand' | 'line' | 'form' | 'quantity' | 'model'. */
-  locked: Array<'brand' | 'line' | 'form' | 'quantity' | 'model'>;
+  /** Attributes that must match. */
+  locked: Array<'brand' | 'line' | 'form' | 'variety' | 'quantity' | 'model'>;
   /** Accept multipacks of the locked quantity and compare per item. */
   allowMultipack: boolean;
   compareUnit: CompareUnit;
@@ -64,9 +69,20 @@ export const ALWAYS_EXCLUDE = [
   'occasion',
 ];
 
+/** Size and pack count of an offer, from everything its page says about it. */
+export const offerQuantity = (o: Pick<Candidate, 'title' | 'size' | 'altTitles'>): Quantity =>
+  combineQuantity([o.title, o.size, ...(o.altTitles ?? [])]);
+
+/** Whether every word of `phrase` is there, also when a shop writes it as one word ("ExtraFresh"). */
+function mentions(text: string, phrase: string): boolean {
+  const have = new Set(tokens(text));
+  const want = tokens(phrase);
+  return want.every((t) => have.has(t)) || have.has(want.join(''));
+}
+
 export function matchCandidate(fp: Fingerprint, c: Candidate): MatchResult {
   const reasons: string[] = [];
-  const quantity = combineQuantity([c.title, c.size, ...(c.altTitles ?? [])]);
+  const quantity = offerQuantity(c);
   const title = normalize(`${c.brand ?? ''} ${c.title} ${c.size ?? ''}`);
 
   // Hard exclusions first: they are cheap and explainable.
@@ -83,8 +99,9 @@ export function matchCandidate(fp: Fingerprint, c: Candidate): MatchResult {
     }
     return { verdict: 'match', score: 1, quantity, reasons: ['gtin'] };
   }
-  if (fp.gtin && c.gtin && fp.gtin !== c.gtin && fp.locked.includes('quantity')) {
-    // Different GTIN usually means a different size or variant, but bundles keep their own GTIN.
+  const samePack = quantity.packCount === (fp.quantity?.packCount ?? 1);
+  if (fp.gtin && c.gtin && fp.gtin !== c.gtin && fp.locked.includes('quantity') && samePack) {
+    // Another GTIN usually means another size or variety. A multipack always has its own.
     reasons.push('gtin_differs');
   }
 
@@ -112,6 +129,12 @@ export function matchCandidate(fp: Fingerprint, c: Candidate): MatchResult {
   }
   if (fp.form && containsPhrase(title, fp.form)) score += 0.05;
   else if (fp.form && fp.locked.includes('form')) reasons.push('form_missing');
+
+  if (fp.variety) {
+    // Not a rejection: a shop may leave it out or translate it ("Black", "zwart").
+    if (mentions([c.title, ...(c.altTitles ?? [])].join(' '), fp.variety)) score += 0.1;
+    else if (fp.locked.includes('variety')) reasons.push('variety_missing');
+  }
 
   if (fp.model) {
     const wanted = modelNumbers(fp.model);

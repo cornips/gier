@@ -23,6 +23,7 @@ import {
 import { hooksOf, type Ctx } from '../context';
 import { evaluateAlerts } from './alerts';
 import { normalizeVat, pageText } from './vat';
+import { alignListing } from './variants';
 import { cookieHeader, renderHtml, type StoredCookie } from './browser-run';
 import { notify, notifyWatchers } from './notify';
 import { asVerdictSeries, loadSeries, toPricePoint } from './products';
@@ -209,15 +210,18 @@ async function runPass(
   store: Store,
   audience: number[],
 ): Promise<PassResult> {
-  const before = new Map(audience.map((u) => [u, viewOf(ctx, product, listing.id, u)]));
-  const wasOutOfStock = lastObservation(ctx, listing.id, pass.userId)?.inStock === false;
-
   const { offer, error } = await fetchOffer(ctx, listing.url, store, {
     cookies: cookiesOf(ctx, pass.session),
   });
   if (!offer?.priceCents || error) return { kind: 'failed', error: error ?? 'no_price' };
   const { offer: ruled, rejected } = applyStoreRules(offer, store);
   if (rejected) return { kind: 'rejected', error: rejected };
+
+  // Correct the listing first and only then look at the prices so far: a corrected pack size or a
+  // removed misread is not a price change to notify anyone about.
+  const wasOutOfStock = lastObservation(ctx, listing.id, pass.userId)?.inStock === false;
+  Object.assign(listing, alignListing(ctx, listing, ruled));
+  const before = new Map(audience.map((u) => [u, viewOf(ctx, product, listing.id, u)]));
 
   const status = recordObservation(ctx, listing, ruled, pass.userId);
   if (status === 'changed') {

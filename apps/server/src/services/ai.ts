@@ -190,13 +190,19 @@ export interface FingerprintProposal {
   variants: { label: string; quantity: string }[];
 }
 
+const VARIETY_RULE = `"variety" is what sets this exact product apart from others in the same line: the scent, flavour, colour,
+strength or version as shops write it, such as "Extra Fresh". Leave it out of "line". Null when the user
+did not name one; never a size, pack or product type.`;
+
 const FINGERPRINT_SYSTEM = `You help a price tracker understand exactly which physical product a user means.
 Shops are mostly Dutch, so titles may be in Dutch.
 Reply with JSON only, no prose. Schema:
-{"name": string, "brand": string|null, "line": string|null, "form": string|null, "size": string|null,
+{"name": string, "brand": string|null, "line": string|null, "form": string|null, "variety": string|null,
+ "size": string|null,
  "gtin": string|null, "model": string|null, "category": string|null,
  "variants": [{"label": string, "quantity": string}]}
 "size" is the content per item such as "150 ml" or "1 kg", null for non-consumables.
+${VARIETY_RULE}
 "variants" lists other sizes or packs that exist for the same product line (max 5).
 "category" is a short lowercase English shop category such as "personal care", "audio", "kitchen".`;
 
@@ -208,6 +214,7 @@ const FINGERPRINT_SCHEMA = {
     brand: nullableString,
     line: nullableString,
     form: nullableString,
+    variety: nullableString,
     size: nullableString,
     gtin: nullableString,
     model: nullableString,
@@ -222,7 +229,18 @@ const FINGERPRINT_SCHEMA = {
       },
     },
   },
-  required: ['name', 'brand', 'line', 'form', 'size', 'gtin', 'model', 'category', 'variants'],
+  required: [
+    'name',
+    'brand',
+    'line',
+    'form',
+    'variety',
+    'size',
+    'gtin',
+    'model',
+    'category',
+    'variants',
+  ],
   additionalProperties: false,
 };
 
@@ -248,6 +266,7 @@ export async function proposeFingerprint(
     brand: string | null;
     line: string | null;
     form: string | null;
+    variety?: string | null;
     size: string | null;
     gtin: string | null;
     model: string | null;
@@ -258,6 +277,7 @@ export async function proposeFingerprint(
   const locked: Fingerprint['locked'] = [];
   if (r.brand) locked.push('brand');
   if (r.line) locked.push('line');
+  if (r.variety) locked.push('variety');
   if (q && q.unit !== 'piece') locked.push('quantity');
   if (r.model) locked.push('model');
   return {
@@ -272,6 +292,7 @@ export async function proposeFingerprint(
       brand: r.brand,
       line: r.line,
       form: r.form,
+      variety: r.variety ?? null,
       quantity: q && q.unit !== 'piece' ? { ...q, packCount: 1 } : null,
       gtin: r.gtin,
       model: r.model,
@@ -281,6 +302,33 @@ export async function proposeFingerprint(
       exclude: [],
     },
   };
+}
+
+/**
+ * The variety of a product from before Gier kept it, so searches and matches use it from now on.
+ * A small call, once per product.
+ */
+export async function proposeVariety(
+  ctx: Ctx,
+  productId: number,
+  fp: Fingerprint,
+): Promise<string | null> {
+  const { text } = await callClaude(ctx, {
+    productId,
+    purpose: 'fingerprint',
+    system: `You help a price tracker understand exactly which product a user follows.
+Reply with JSON only: {"variety": string|null}
+${VARIETY_RULE}`,
+    prompt: `Product: ${fp.title}\nBrand: ${fp.brand ?? 'unknown'}\nLine: ${fp.line ?? 'unknown'}`,
+    maxTokens: 60,
+    schema: {
+      type: 'object',
+      properties: { variety: nullableString },
+      required: ['variety'],
+      additionalProperties: false,
+    },
+  });
+  return parseJson<{ variety?: string | null }>(text).variety?.trim() || null;
 }
 
 const MATCH_SYSTEM = `You decide whether shop listings are the exact product a user wants.

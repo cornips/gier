@@ -11,6 +11,8 @@ import {
   scoreTrust,
   storeCategoriesFor,
   unitPrice,
+  parseQuantity,
+  tokens,
   type ExtractedOffer,
   type Fingerprint,
 } from '@gier/core';
@@ -27,7 +29,7 @@ import {
   type UnreadPage,
 } from '@gier/db';
 import type { Ctx } from '../context';
-import { AiUnavailable, judgeDoubtfulMatches } from './ai';
+import { AiUnavailable, judgeDoubtfulMatches, proposeVariety } from './ai';
 import { fetchOffer, recordObservation } from './checker';
 import { pageText, rememberVat } from './vat';
 import { notify, notifyWatchers } from './notify';
@@ -37,6 +39,7 @@ import { domainAgeDays } from './rdap';
 import { webSearch } from './search';
 import { ensureStore, skipReason } from './stores';
 import { storeSearch } from './store-search';
+import { cheaperVersions } from './variants';
 import { translator } from '../i18n';
 
 /** Sites that are never shops (reviews, social, news, encyclopedias, comparison sites). */
@@ -74,15 +77,42 @@ const SITE_BATCH = 5;
 const MAX_SITE_QUERIES = 3;
 /** Browser renders per run, only for known stores (Browser Run time is scarce on the Free plan). */
 const MAX_RENDERS = 4;
+/** Pages of cheaper packs read per round, on top of the pages the search found. */
+const MAX_VERSIONS = 6;
 /** A price per item this far above the median, without a detected pack size, is probably a multipack. */
 const MULTIPACK_RATIO = 2.2;
 const MULTIPACK_HINT =
   /\b\d+\s*[x×]|\b(?:stuks|pack|set|voordeel\w*|groot\w*|multi\w*|duo|trio)\b/i;
 
+/**
+ * Words the user searched for that the brand, line, form and size do not cover, as the product's name
+ * writes them ("Extra Fresh"). For products from before Gier kept the variety apart: without these
+ * words the search is for the whole line, and finds its other varieties.
+ */
+function leftOutWords(fp: Fingerprint, userQuery: string): string {
+  const covered = new Set(tokens([fp.brand, fp.line, fp.form].filter(Boolean).join(' ')));
+  const asked = new Set(tokens(userQuery));
+  return fp.title
+    .replace(/\d+(?:[.,]\d+)?\s*(?:ml|cl|dl|l|liter|g|gr|gram|kg)\b/gi, ' ')
+    .split(/\s+/)
+    .filter((word) => {
+      const ts = tokens(word);
+      return (
+        /[a-z]{2}/i.test(word) &&
+        ts.length > 0 &&
+        ts.every((t) => asked.has(t)) &&
+        !ts.every((t) => covered.has(t)) &&
+        parseQuantity(word).unit === 'piece'
+      );
+    })
+    .join(' ');
+}
+
 export function queriesFor(fp: Fingerprint, userQuery: string): string[] {
   const base = [
     fp.brand,
     fp.line,
+    fp.variety === undefined ? leftOutWords(fp, userQuery) : fp.variety,
     fp.form,
     fp.quantity && fp.quantity.unit !== 'piece'
       ? `${fp.quantity.amount} ${fp.quantity.unit}`
@@ -132,6 +162,8 @@ export function failInterruptedRuns(ctx: Ctx) {
     .where(eq(discoveryRuns.status, 'running'))
     .run();
 }
+
+const withoutQuery = (url: string) => url.replace(/[?#].*$/, '').replace(/\/$/, '');
 
 const BACKOFF_HOURS = [1, 6, 24];
 
@@ -233,6 +265,24 @@ export async function runDiscovery(
     ...input.fingerprint,
     exclude: [...new Set([...input.fingerprint.exclude, ...learned])],
   };
+  if (product && input.useAi && fp.variety === undefined) {
+    try {
+      const variety = await proposeVariety(ctx, product.id, fp);
+      const known: Fingerprint = {
+        ...product.fingerprint,
+        variety,
+        locked: variety
+          ? [...new Set([...product.fingerprint.locked, 'variety' as const])]
+          : product.fingerprint.locked,
+      };
+      ctx.db.update(products).set({ fingerprint: known }).where(eq(products.id, product.id)).run();
+      product.fingerprint = known;
+      fp = { ...fp, variety, locked: known.locked };
+    } catch (e) {
+      // The words of the name still guide the search; a later run tries again.
+      if (!(e instanceof AiUnavailable)) console.warn('AI variety failed', e);
+    }
+  }
   const allStores = ctx.db.select().from(stores).all();
   const byDomain = (d: string | null) => allStores.find((s) => s.domain === d) ?? null;
   const blocked = new Set(allStores.filter((s) => s.trust === 'blocked').map((s) => s.domain));
@@ -348,11 +398,27 @@ export async function runDiscovery(
           sellerName: r.offer!.sellerName,
         }),
       }));
+  // 3a. A page can list the same product in other packs. Read the pages of those that are cheaper per
+  // item, so the best one is followed and not just the one the search happened to find.
+  const seen = new Set(pages.map(withoutQuery));
+  const readCheaperVersions = async (from: Read[]) => {
+    const more = new Set<string>();
+    for (const r of from)
+      for (const url of r.offer ? cheaperVersions(fp, r.offer) : []) {
+        if (more.size >= MAX_VERSIONS || seen.has(withoutQuery(url))) continue;
+        if (skipReason(ctx, url, r.store)) continue;
+        seen.add(withoutQuery(url));
+        more.add(url);
+      }
+    stats.read! += more.size;
+    return readAll([...more]);
+  };
+  read = [...read, ...(await readCheaperVersions(read))];
   let matched = matchAll(read);
 
   // 3b. Learn the EAN: when matches agree on one, it finds the exact product in more shops.
   if (!fp.gtin) {
-    const gtin = agreedGtin(matched);
+    const gtin = agreedGtin(matched, fp.quantity?.packCount ?? 1);
     if (gtin) {
       fp = { ...fp, gtin };
       if (product)
@@ -368,7 +434,8 @@ export async function runDiscovery(
       for (const [u, d] of urls) if (!before.has(u)) extra.set(u, d);
       const more = await readAll([...extra.keys()].slice(0, 10));
       stats.read += more.length;
-      read = [...read, ...more];
+      for (const r of more) seen.add(withoutQuery(r.url));
+      read = [...read, ...more, ...(await readCheaperVersions(more))];
       matched = matchAll(read);
     }
   }
@@ -597,14 +664,20 @@ export async function runDiscovery(
 
 /**
  * The EAN that matched offers agree on: one from a known store counts, otherwise two pages must name
- * the same code. Valid EAN/GTIN lengths only.
+ * the same code. Valid EAN/GTIN lengths only, and not those of multipacks, which have their own.
  */
 function agreedGtin(
-  matched: { store: Store | null; offer: ExtractedOffer | null; match: { verdict: string } }[],
+  matched: {
+    store: Store | null;
+    offer: ExtractedOffer | null;
+    match: { verdict: string; quantity: { packCount: number } };
+  }[],
+  packCount: number,
 ): string | null {
   const counts = new Map<string, number>();
   for (const m of matched) {
     const g = m.offer?.gtin?.replace(/\D/g, '');
+    if (m.match.quantity.packCount !== packCount) continue;
     if (m.match.verdict !== 'match' || !g || ![8, 12, 13, 14].includes(g.length)) continue;
     counts.set(g, (counts.get(g) ?? 0) + (m.store?.isFixed ? 2 : 1));
   }

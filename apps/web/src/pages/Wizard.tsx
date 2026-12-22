@@ -45,7 +45,7 @@ import { cn } from '@/lib/utils';
 
 type Step = 'product' | 'stores' | 'budget';
 type Attr = Fingerprint['locked'][number];
-const ATTRS: Attr[] = ['brand', 'line', 'form', 'quantity', 'model'];
+const ATTRS: Attr[] = ['brand', 'line', 'variety', 'form', 'quantity', 'model'];
 const TIERS: BudgetTier[] = ['none', 'frugal', 'normal', 'generous'];
 const DEFAULT_ALERTS: AlertKind[] = ['below', 'all_time_low', 'fake_discount', 'new_store'];
 /** Removes a size such as "100 ml" from a product name, so a chosen size can replace it. */
