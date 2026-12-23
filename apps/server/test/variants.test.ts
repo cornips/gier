@@ -194,6 +194,70 @@ describe('a listing whose page has several versions', () => {
     ]);
   });
 
+  it('reads the page before a listing that was off counts again', async () => {
+    const ctx = makeCtx(web());
+    const product = add(ctx, dove);
+    const store = ctx.db.select().from(stores).where(eq(stores.domain, 'bol.com')).get()!;
+    // Switched off with the wrong price of the old version: a 2-pack's 13.99 for 12 items.
+    const listing = ctx.db
+      .insert(listings)
+      .values({
+        productId: product.id,
+        storeId: store.id,
+        url: urlOf(TWELVE),
+        title: 'Dove Men+Care Clean Comfort',
+        packCount: 12,
+        active: false,
+        // Not due yet, so the regular checks would leave it alone for hours.
+        nextCheckAt: new Date(Date.now() + 9e6),
+      })
+      .returning()
+      .get();
+    ctx.db
+      .insert(pricePoints)
+      .values({ listingId: listing.id, observedAt: new Date(Date.now() - 1e8), priceCents: 1399 })
+      .run();
+    createDefaultAlerts(ctx, me(ctx), product.id, 500);
+    const app = createApp(ctx);
+    const switchTo = async (active: boolean) =>
+      (
+        await app.request(`/gier/api/listings/${listing.id}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ active }),
+        })
+      ).json();
+
+    expect(await switchTo(true)).toEqual({ ok: true, checked: 'changed' });
+    expect(bolOf(ctx, product.id)).toMatchObject([
+      { priceCents: 4895, packCount: 12, unitPriceCents: 408 },
+    ]);
+    expect(productDetail(ctx, product.id, me(ctx))!.verdict.allTimeLow).toBe(408);
+    expect(ctx.db.select().from(notifications).all()).toHaveLength(0);
+
+    // Switching off, or on when it already is, reads nothing.
+    expect(await switchTo(true)).toEqual({ ok: true, checked: null });
+    expect(await switchTo(false)).toEqual({ ok: true, checked: null });
+  });
+
+  it('switches on, and says so, when the page cannot be read', async () => {
+    const ctx = makeCtx({});
+    const product = add(ctx, dove);
+    const store = ctx.db.select().from(stores).where(eq(stores.domain, 'bol.com')).get()!;
+    const listing = ctx.db
+      .insert(listings)
+      .values({ productId: product.id, storeId: store.id, url: urlOf(TWELVE), active: false })
+      .returning()
+      .get();
+    const res = await createApp(ctx).request(`/gier/api/listings/${listing.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ active: true }),
+    });
+    expect(await res.json()).toEqual({ ok: true, checked: 'failed' });
+    expect(bolOf(ctx, product.id)).toHaveLength(1);
+  });
+
   /** A listing as the old version left it: the group's name, one item, the cheapest version's price. */
   function misread(ctx: Ctx, title: string) {
     const product = add(ctx, dove);

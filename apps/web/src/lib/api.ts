@@ -151,7 +151,10 @@ export const api = {
     body: { priceCents: number; promotion?: string | null; inStock: boolean },
   ) => request<ProductDetail>(`/listings/${id}/manual-price`, { method: 'POST', json: body }),
   setListingActive: (id: number, active: boolean) =>
-    request<{ ok: true }>(`/listings/${id}`, { method: 'PATCH', json: { active } }),
+    request<{ ok: true; checked: 'changed' | 'unchanged' | 'failed' | 'skipped' | null }>(
+      `/listings/${id}`,
+      { method: 'PATCH', json: { active } },
+    ),
   /** Marks a deal Gier read for this listing as wrong (or undoes that); see promotionKey(). */
   dismissPromotion: (id: number, key: string, dismissed = true) =>
     request<{ ok: true }>(`/listings/${id}`, {

@@ -629,6 +629,12 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
       .parse(await c.req.json());
     const listing = ctx.db.select().from(listings).where(eq(listings.id, id)).get();
     if (!listing || !watchOf(ctx, me(c).id, listing.productId)) return notFound(c);
+    // A listing that was off has not been checked since, so its last price can be old or wrong. Read the
+    // page first and only then switch it on: an outdated price never shows, and never sets off an alert.
+    const checked =
+      body.active && !listing.active
+        ? await checkListing(ctx, listing).catch(() => ({ status: 'failed' as const }))
+        : null;
     const dismissed = new Set(listing.dismissedPromotions ?? []);
     if (body.dismissPromotion) dismissed.add(body.dismissPromotion);
     if (body.restorePromotion) dismissed.delete(body.restorePromotion);
@@ -640,7 +646,7 @@ export function createApp(ctx: Ctx, plugins: LoadedPlugin[] = []) {
       })
       .where(eq(listings.id, id))
       .run();
-    return c.json({ ok: true });
+    return c.json({ ok: true, checked: checked?.status ?? null });
   });
 
   // Search & discovery
