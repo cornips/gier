@@ -104,6 +104,8 @@
     },
     "stopConfirm": "Gier stopt met volgen. De historie blijft bewaard.",
     "followStore": "{{store}} volgen",
+    "checking": "Prijs ophalen…",
+    "switchOnFailed": "Gier kon de prijs nu niet lezen. Je ziet de laatst bekende prijs; Gier probeert het later opnieuw.",
     "range": {
       "1m": "1M",
       "3m": "3M",

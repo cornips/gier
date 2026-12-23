@@ -170,7 +170,11 @@ export function ProductView({
   const toggle = useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) =>
       api.setListingActive(id, active),
-    onSuccess: refresh,
+    onSuccess: ({ checked }) => {
+      if (checked === 'failed') toast.warning(t('detail.switchOnFailed'));
+      refresh();
+    },
+    onError: (e) => toast.error(String(e)),
   });
 
   const lowestListing = p.listings.find(
@@ -351,9 +355,13 @@ export function ProductView({
                         </p>
                       </div>
                       <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                        {t('common.off')}
+                        <span role="status">
+                          {toggle.isPending && toggle.variables.id === l.id
+                            ? t('detail.checking')
+                            : t('common.off')}
+                        </span>
                         <Switch
-                          checked={false}
+                          checked={toggle.isPending && toggle.variables.id === l.id}
                           disabled={toggle.isPending}
                           onCheckedChange={(on) => on && toggle.mutate({ id: l.id, active: true })}
                           aria-label={t('detail.followStore', { store: l.storeName })}

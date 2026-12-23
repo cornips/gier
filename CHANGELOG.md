@@ -2,6 +2,7 @@
 
 ## 0.1.0 — unreleased
 
+- Switching a store page back on reads its price first, instead of showing the price from before it was off.
 - Stores: "I have bol Select" at bol. Prices from bol then count without delivery costs, in the history too.
 - Pages with several versions of a product (bol's pack sizes): Gier takes the price of the version the page is
   about instead of the cheapest one, and removes the wrong prices it stored before.

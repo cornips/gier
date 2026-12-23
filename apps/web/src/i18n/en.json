@@ -104,6 +104,8 @@
     },
     "stopConfirm": "Gier stops tracking. History is kept.",
     "followStore": "Track {{store}}",
+    "checking": "Getting the price…",
+    "switchOnFailed": "Gier could not read the price just now. You see the last known price; Gier will try again later.",
     "range": {
       "1m": "1M",
       "3m": "3M",
